@@ -175,6 +175,32 @@ class ReminderStatusModelsTest {
         assertFalse(status.appReminderAvailable)
     }
 
+    @Test
+    fun calendarOnlyEvent_reportsScheduleReadyWarningAndErrorStates() {
+        val ready = buildReminderStatus(
+            event = event(remindEnabled = false, syncToScheduleEnabled = true, lastScheduleSyncAt = 1_778_000_000_000L),
+            notificationsEnabled = false,
+            calendarPermissionGranted = true,
+            hasWritableCalendar = true
+        )
+        assertEquals(ReminderStatusLevel.Ready, ready.level)
+        assertEquals("reminder_status_schedule_ready", ready.messageKey)
+        assertFalse(ready.appReminderAvailable)
+        assertTrue(ready.scheduleSyncAvailable)
+
+        val permissionWarning = buildReminderStatus(
+            event = event(remindEnabled = false, syncToScheduleEnabled = true),
+            notificationsEnabled = false,
+            calendarPermissionGranted = false,
+            hasWritableCalendar = true
+        )
+        assertEquals(ReminderStatusLevel.Warning, permissionWarning.level)
+        assertEquals(ReminderStatusAction.OpenCalendarSettings, permissionWarning.primaryAction)
+
+        val mergedNoCalendar = scheduleSyncDisplayDetail("[Milestone] No writable calendar")
+        assertEquals(R.string.reminder_status_detail_no_writable_calendar, mergedNoCalendar)
+    }
+
     private fun event(
         remindEnabled: Boolean,
         syncToScheduleEnabled: Boolean = false,

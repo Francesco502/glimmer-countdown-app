@@ -37,6 +37,7 @@ StartupProfileData-*
 .trae/
 .cursor/
 .gradle-user-home/
+.gradle_local/
 .tmp/
 docs/superpowers/
 

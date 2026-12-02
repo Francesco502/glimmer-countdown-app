@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import com.example.timeapk.notifications.ExactReminderAlarms
+import com.example.timeapk.notifications.ReminderDeliveryPath
 import java.time.Instant
 import java.time.ZoneId
 
@@ -37,7 +38,7 @@ internal object WidgetDateBoundaryScheduler {
         // inexact alarm is a best-effort fallback (in-app resume and DATE_CHANGED also refresh).
         val triggerAtMillis = nextLocalDateStartMillis()
         try {
-            if (ExactReminderAlarms.canScheduleExactAlarms(appContext)) {
+            if (ExactReminderAlarms.currentPath(appContext) == ReminderDeliveryPath.EXACT_ALARM) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,

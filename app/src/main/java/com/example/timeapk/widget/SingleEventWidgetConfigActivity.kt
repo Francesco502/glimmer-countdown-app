@@ -71,6 +71,7 @@ import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.LocalePreferenceMirror
 import com.example.timeapk.LocaleUtils
+import com.example.timeapk.data.DEFAULT_MILESTONE_DAYS
 import com.example.timeapk.data.Event
 import com.example.timeapk.data.LANG_ZH
 import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
@@ -116,6 +117,10 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
         setContent {
             val prefs = (applicationContext as TimeApplication).userPrefs
             val themeMode by prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+            val customBackgroundHex by prefs.customBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
+            val customSurfaceHex by prefs.customSurfaceHexFlow.collectAsStateWithLifecycle(initialValue = null)
+            val customPrimaryHex by prefs.customPrimaryHexFlow.collectAsStateWithLifecycle(initialValue = null)
+            val customOnBackgroundHex by prefs.customOnBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
             val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
             val dynamicColor by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
@@ -124,7 +129,11 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
                 darkTheme = isSystemInDarkTheme(),
                 dynamicColor = dynamicColor,
                 fontPreset = fontPreset,
-                baseFontScale = appBaseFontScale
+                baseFontScale = appBaseFontScale,
+                customBackgroundHex = customBackgroundHex,
+                customSurfaceHex = customSurfaceHex,
+                customPrimaryHex = customPrimaryHex,
+                customOnBackgroundHex = customOnBackgroundHex
             ) {
                 SingleEventWidgetConfigRoute(
                     appWidgetId = appWidgetId,
@@ -304,12 +313,19 @@ private fun SingleEventWidgetConfigRoute(
     val defaultConfig by repository.defaultConfigFlow.collectAsStateWithLifecycle(WidgetConfig.default())
     val pinned by app.userPrefs.pinnedEventIdsFlow.collectAsStateWithLifecycle(emptyList())
     val categories by app.categoryRepository.getAll().collectAsStateWithLifecycle(emptyList())
+    val milestones by app.userPrefs.customMilestonesFlow.collectAsStateWithLifecycle(DEFAULT_MILESTONE_DAYS)
+    val smartMilestones by app.userPrefs.smartMilestonesEnabledFlow.collectAsStateWithLifecycle(true)
+    val dateFormatMode by app.userPrefs.dateFormatModeFlow.collectAsStateWithLifecycle(0)
     val configuration = LocalConfiguration.current
     val options = remember(appWidgetId, configuration) { AppWidgetManager.getInstance(app).getAppWidgetOptions(appWidgetId) }
     val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110).coerceAtLeast(1)
     val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).coerceAtLeast(1)
     val today = LocalDate.now()
-    val states = remember(model.events, today) { model.events.map { it.toEventUiState(smartMilestonesEnabled = false) } }
+    val states = remember(model.events, today, milestones, smartMilestones) {
+        model.events.map { it.toEventUiState(milestones, smartMilestones) }
+    }
+    val hasMissingSelection = model.selection != SINGLE_EVENT_FOLLOW_NEAREST &&
+        model.events.none { it.id == model.selection }
     val previewTarget = remember(states, model.selection, today, pinned) {
         SingleEventWidgetPolicy.resolveTarget(states, model.selection, today, pinned)
     }
@@ -317,6 +333,22 @@ private fun SingleEventWidgetConfigRoute(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf("") }
     val query = search.trim()
+    val visible = remember(states, categories, query, dateFormatMode, context) {
+        states.map { state ->
+            val text = SingleEventWidgetPolicy.buildText(context, state, dateFormatMode)
+            val label = categoryLabel(context, state.event.category, categories)
+            val value = listOf(text.label, text.number, text.unit).filter(String::isNotBlank).joinToString(" ")
+            state.event to "$label · ${text.dateText} · $value"
+        }.filter { (event, subtitle) ->
+            query.isBlank() || event.title.contains(query, ignoreCase = true) ||
+                subtitle.contains(query, ignoreCase = true)
+        }
+    }
+    val followNearestTitle = stringResource(R.string.single_widget_follow_nearest)
+    val followNearestDesc = stringResource(R.string.single_widget_follow_nearest_desc)
+    val showFollowNearest = query.isBlank() ||
+        followNearestTitle.contains(query, ignoreCase = true) ||
+        followNearestDesc.contains(query, ignoreCase = true)
     BackHandler(enabled = model.saving) { }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -391,11 +423,19 @@ private fun SingleEventWidgetConfigRoute(
                 item {
                     SingleEventWidgetPreview(
                         appWidgetId,
-                        previewTarget?.let { SingleEventWidgetPolicy.buildText(context, it) },
+                        previewTarget?.let { SingleEventWidgetPolicy.buildText(context, it, dateFormatMode) },
                         widgetAppearance,
                         widthDp,
                         heightDp
                     )
+                    if (hasMissingSelection) {
+                        Text(
+                            text = stringResource(R.string.single_widget_missing_target_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
                     SongModeTabRow(
                         options = listOf(
                             0 to stringResource(R.string.single_widget_select_event),
@@ -430,47 +470,45 @@ private fun SingleEventWidgetConfigRoute(
                             onCheckedChange = { follow -> model.changeAppearance(if (follow) null else defaultConfig) }
                         )
                         if (model.appearance != null) {
-                            WidgetAppearanceOptions(widgetAppearance, model::changeAppearance, includeAdvanced = false)
+                            WidgetAppearanceOptions(
+                                widgetAppearance,
+                                model::changeAppearance,
+                                includeAdvanced = true,
+                                enabled = model.canSave
+                            )
                         }
                     }
                 } else {
-                item {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        label = { Text(stringResource(R.string.single_widget_search)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                    )
-                    SelectionRow(
-                        title = stringResource(R.string.single_widget_follow_nearest),
-                        subtitle = stringResource(R.string.single_widget_follow_nearest_desc),
-                        selected = model.selection == SINGLE_EVENT_FOLLOW_NEAREST,
-                        enabled = model.canSave,
-                        onClick = { model.select(SINGLE_EVENT_FOLLOW_NEAREST) }
-                    )
-                }
-                val visible = states.map { state ->
-                    val text = SingleEventWidgetPolicy.buildText(context, state)
-                    val label = categoryLabel(context, state.event.category, categories)
-                    val value = listOf(text.label, text.number, text.unit).filter(String::isNotBlank).joinToString(" ")
-                    state.event to "$label · ${text.dateText} · $value"
-                }.filter { (event, subtitle) ->
-                    query.isBlank() || event.title.contains(query, ignoreCase = true) ||
-                        subtitle.contains(query, ignoreCase = true)
-                }
-                items(visible, key = { it.first.id }) { (event, subtitle) ->
-                    SelectionRow(
-                        title = event.title,
-                        subtitle = subtitle,
-                        selected = model.selection == event.id,
-                        enabled = model.canSave,
-                        onClick = { model.select(event.id) }
-                    )
-                }
-                if (visible.isEmpty() && query.isNotEmpty()) item {
-                    Text(stringResource(R.string.home_empty_no_matches), modifier = Modifier.padding(vertical = 12.dp))
-                }
+                    item {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            label = { Text(stringResource(R.string.single_widget_search)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        )
+                        if (showFollowNearest) {
+                            SelectionRow(
+                                title = followNearestTitle,
+                                subtitle = followNearestDesc,
+                                selected = model.selection == SINGLE_EVENT_FOLLOW_NEAREST,
+                                enabled = model.canSave,
+                                onClick = { model.select(SINGLE_EVENT_FOLLOW_NEAREST) }
+                            )
+                        }
+                    }
+                    items(visible, key = { it.first.id }) { (event, subtitle) ->
+                        SelectionRow(
+                            title = event.title,
+                            subtitle = subtitle,
+                            selected = model.selection == event.id,
+                            enabled = model.canSave,
+                            onClick = { model.select(event.id) }
+                        )
+                    }
+                    if (visible.isEmpty() && !showFollowNearest && query.isNotEmpty()) item {
+                        Text(stringResource(R.string.home_empty_no_matches), modifier = Modifier.padding(vertical = 12.dp))
+                    }
                 }
             }
         }
@@ -489,7 +527,16 @@ private fun SingleEventWidgetPreview(
     val density = LocalDensity.current
     val theme = WidgetThemeResolver.resolve(context)
     val views = remember(context, widgetId, text, config, theme, widthDp, heightDp) {
-        SingleEventWidgetProvider.buildViews(context, widgetId, text, config, theme, widthDp, heightDp)
+        SingleEventWidgetProvider.buildViews(
+            context,
+            widgetId,
+            text,
+            config,
+            theme,
+            widthDp,
+            heightDp,
+            attachClickIntent = false
+        )
     }
     BoxWithConstraints(
         Modifier.fillMaxWidth().padding(vertical = 12.dp),

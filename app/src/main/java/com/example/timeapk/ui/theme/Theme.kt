@@ -12,6 +12,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -113,46 +114,58 @@ fun TimeAPKTheme(
 
     val useDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val context = LocalContext.current
-    var colorScheme = when {
-        useDynamicColor -> songDynamicColorScheme(context, resolvedDark)
-        resolvedDark -> DarkColorScheme
-        else -> LightColorScheme
+    val dynamicScheme = if (useDynamicColor) {
+        remember(context, resolvedDark) { songDynamicColorScheme(context, resolvedDark) }
+    } else {
+        null
     }
+    val colorScheme = remember(
+        dynamicScheme,
+        resolvedDark,
+        customBackgroundHex,
+        customSurfaceHex,
+        customPrimaryHex,
+        customOnBackgroundHex
+    ) {
+        var scheme = when {
+            dynamicScheme != null -> dynamicScheme
+            resolvedDark -> DarkColorScheme
+            else -> LightColorScheme
+        }
 
-    // 动态取色开启时自定义颜色不生效（设置页有说明）。
-    if (!useDynamicColor) {
-        parseCustomColor(customBackgroundHex, resolvedDark, CustomColorRole.Background)?.let {
-            colorScheme = colorScheme.copy(background = it)
-        }
-        parseCustomColor(customSurfaceHex, resolvedDark, CustomColorRole.Surface)?.let {
-            colorScheme = colorScheme.copy(surface = it, surfaceVariant = it.copy(alpha = 0.95f))
-        }
-        parseCustomColor(customPrimaryHex, resolvedDark, CustomColorRole.Primary)?.let {
-            colorScheme = colorScheme.copy(primary = it)
-        }
-        parseCustomColor(customOnBackgroundHex, resolvedDark, CustomColorRole.OnBackground)?.let {
-            colorScheme = colorScheme.copy(
-                onBackground = it,
-                onSurface = it,
-                onSurfaceVariant = it.copy(alpha = 0.74f),
-                outline = it.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+        // 动态取色开启时自定义颜色不生效（设置页有说明）。
+        if (dynamicScheme == null) {
+            parseCustomColor(customBackgroundHex, resolvedDark, CustomColorRole.Background)?.let {
+                scheme = scheme.copy(background = it)
+            }
+            parseCustomColor(customSurfaceHex, resolvedDark, CustomColorRole.Surface)?.let {
+                scheme = scheme.copy(surface = it, surfaceVariant = it.copy(alpha = 0.95f))
+            }
+            parseCustomColor(customPrimaryHex, resolvedDark, CustomColorRole.Primary)?.let {
+                scheme = scheme.copy(primary = it)
+            }
+            parseCustomColor(customOnBackgroundHex, resolvedDark, CustomColorRole.OnBackground)?.let {
+                scheme = scheme.copy(
+                    onBackground = it,
+                    onSurface = it,
+                    onSurfaceVariant = it.copy(alpha = 0.74f),
+                    outline = it.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+                )
+            }
+            // Menus, sheets and dialogs read surfaceContainer*; keep them on paper instead of M3 baseline lilac.
+            val paper = scheme.surface
+            scheme = scheme.copy(
+                surfaceContainerLowest = paper,
+                surfaceContainerLow = paper,
+                surfaceContainer = paper,
+                surfaceContainerHigh = paper,
+                surfaceContainerHighest = scheme.surfaceVariant,
+                surfaceBright = paper,
+                surfaceDim = scheme.background,
+                surfaceTint = Color.Transparent
             )
         }
-    }
-
-    if (!useDynamicColor) {
-        // Menus, sheets and dialogs read surfaceContainer*; keep them on paper instead of M3 baseline lilac.
-        val paper = colorScheme.surface
-        colorScheme = colorScheme.copy(
-            surfaceContainerLowest = paper,
-            surfaceContainerLow = paper,
-            surfaceContainer = paper,
-            surfaceContainerHigh = paper,
-            surfaceContainerHighest = colorScheme.surfaceVariant,
-            surfaceBright = paper,
-            surfaceDim = colorScheme.background,
-            surfaceTint = Color.Transparent
-        )
+        scheme
     }
 
     val view = LocalView.current
@@ -171,17 +184,22 @@ fun TimeAPKTheme(
         }
     }
 
-    val songShapes = Shapes(
-        extraSmall = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-        small = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-        medium = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-        large = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-        extraLarge = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
-    )
+    val songShapes = remember {
+        Shapes(
+            extraSmall = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+            small = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+            medium = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+            large = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+            extraLarge = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
+        )
+    }
+    val typography = remember(fontPreset, baseFontScale) {
+        typographyForFontPreset(fontPreset, baseFontScale)
+    }
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = typographyForFontPreset(fontPreset, baseFontScale),
+        typography = typography,
         shapes = songShapes
     ) {
         // Compose 1.10: RippleTheme/LocalRippleTheme were removed in favour of the new

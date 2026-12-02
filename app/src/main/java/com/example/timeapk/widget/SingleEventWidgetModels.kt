@@ -10,7 +10,9 @@ import com.example.timeapk.data.CATEGORY_BIRTHDAY
 import com.example.timeapk.data.REPEAT_NONE
 import com.example.timeapk.ui.home.EventUiState
 import com.example.timeapk.ui.home.pickNearestUpcomingEvent
+import com.example.timeapk.ui.utils.DATE_FORMAT_DASH
 import com.example.timeapk.ui.utils.formatDays
+import com.example.timeapk.ui.utils.getDisplayDateFormatter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -44,12 +46,16 @@ internal object SingleEventWidgetPolicy {
             ?: active.maxByOrNull { it.nextOccurrenceDate }
     }
 
-    fun buildText(context: Context, state: EventUiState): SingleEventWidgetText {
+    fun buildText(context: Context, state: EventUiState, dateFormatMode: Int = 0): SingleEventWidgetText {
         val locale = context.resources.configuration.locales[0]
         val isRepeating = state.event.repeatType != REPEAT_NONE
         val isToday = state.daysRemaining == 0L && !state.isPast
-        val datePattern = context.getString(R.string.calendar_selected_date_pattern)
-        val dateText = state.nextOccurrenceDate.format(DateTimeFormatter.ofPattern(datePattern, locale))
+        val dateText = if (dateFormatMode == DATE_FORMAT_DASH) {
+            state.nextOccurrenceDate.format(getDisplayDateFormatter(DATE_FORMAT_DASH))
+        } else {
+            val datePattern = context.getString(R.string.calendar_selected_date_pattern)
+            state.nextOccurrenceDate.format(DateTimeFormatter.ofPattern(datePattern, locale))
+        }
         if (isToday) {
             return SingleEventWidgetText(
                 eventId = state.event.id,

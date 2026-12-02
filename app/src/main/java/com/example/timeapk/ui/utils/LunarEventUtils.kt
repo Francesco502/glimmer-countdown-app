@@ -62,28 +62,43 @@ internal fun getLunarMonthlyOccurrence(
     direction: Int
 ): LocalDate {
     if (!reference.isAfter(origin)) return origin
-    val originDay = origin.toLunar().day
-    val month = reference.toLunar().monthInfo()
-    val candidate = month.occurrenceOf(originDay)
-    return if ((direction > 0 && candidate.isBefore(reference)) ||
-        (direction < 0 && candidate.isAfter(reference))
-    ) {
-        month.next(direction).occurrenceOf(originDay)
-    } else {
-        candidate
+    return try {
+        val originDay = origin.toLunar().day
+        val month = reference.toLunar().monthInfo()
+        val candidate = month.occurrenceOf(originDay) ?: return origin
+        if ((direction > 0 && candidate.isBefore(reference)) ||
+            (direction < 0 && candidate.isAfter(reference))
+        ) {
+            month.next(direction)?.occurrenceOf(originDay) ?: candidate
+        } else {
+            candidate
+        }
+    } catch (_: Throwable) {
+        origin
     }
 }
 
-private fun LunarMonth.occurrenceOf(day: Int): LocalDate {
-    val solar = Lunar.fromYmd(year, month, minOf(day, dayCount)).solar
+private fun LunarMonth.occurrenceOf(day: Int): LocalDate? {
+    val lunar: Lunar? = Lunar.fromYmd(year, month, minOf(day, dayCount))
+    val solar = lunar?.solar ?: return null
     return LocalDate.of(solar.year, solar.month, solar.day)
 }
 
 internal fun lunarMonthsBetween(origin: LocalDate, occurrence: LocalDate): Long {
-    val start = origin.toLunar().monthInfo()
-    val end = occurrence.toLunar().monthInfo()
-    return (end.index - start.index).toLong() +
-        (start.year until end.year).sumOf { LunarYear.fromYear(it).monthsInYear.size.toLong() }
+    return try {
+        val start = origin.toLunar().monthInfo()
+        val end = occurrence.toLunar().monthInfo()
+        (end.index - start.index).toLong() +
+            (start.year until end.year).sumOf { year ->
+                @Suppress("UNCHECKED_CAST")
+                (LunarYear.fromYear(year)?.monthsInYear as? List<LunarMonth>)?.size?.toLong() ?: 12L
+            }
+    } catch (_: Throwable) {
+        java.time.temporal.ChronoUnit.MONTHS.between(
+            origin.withDayOfMonth(1),
+            occurrence.withDayOfMonth(1)
+        )
+    }
 }
 
 fun getNextLunarOccurrence(originSolarDate: LocalDate, today: LocalDate): LocalDate {

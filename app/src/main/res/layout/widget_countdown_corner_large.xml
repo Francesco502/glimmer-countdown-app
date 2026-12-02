@@ -6,31 +6,6 @@
     android:background="@drawable/widget_background"
     android:theme="@style/Theme.TimeAPK.Widget.Corner.Large">
 
-    <include layout="@layout/widget_background_image" />
-
-    <FrameLayout
-        android:id="@+id/widget_root"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:padding="@dimen/widget_content_padding">
-
-        <ListView
-            android:id="@+id/widget_list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="6dp"
-            android:scrollbars="none" />
-
-        <TextView
-            android:id="@+id/widget_empty"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:text="@string/home_empty_title"
-            android:textColor="?attr/widgetTextSecondaryColor"
-            android:textSize="12sp" />
-    </FrameLayout>
+    <include layout="@layout/widget_countdown_content" />
 
 </FrameLayout>

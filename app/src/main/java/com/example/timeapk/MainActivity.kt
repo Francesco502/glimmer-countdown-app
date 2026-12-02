@@ -37,7 +37,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        updateOpenEventIdFromIntent(intent)
+        if (savedInstanceState == null) {
+            updateOpenEventIdFromIntent(intent)
+        }
         migrateLocaleMirror()
         setContent {
             val openEventId by openEventIdState
@@ -76,9 +78,20 @@ class MainActivity : ComponentActivity() {
                 ) {
                     TimeApp(
                         initialOpenEventId = openEventId,
-                        onOpenEventIdConsumed = { openEventIdState.value = null },
+                        onOpenEventIdConsumed = {
+                            openEventIdState.value = null
+                            intent?.removeExtra("open_event_id")
+                            intent?.removeExtra("from_shortcut")
+                        },
                         shortcutAction = shortcutAction,
-                        onShortcutConsumed = { shortcutActionState.value = null }
+                        onShortcutConsumed = {
+                            shortcutActionState.value = null
+                            if (intent?.action == AppShortcutManager.ADD_DATE ||
+                                intent?.action == AppShortcutManager.OPEN_CALENDAR
+                            ) {
+                                intent?.action = null
+                            }
+                        }
                     )
                 }
             }
@@ -100,8 +113,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateOpenEventIdFromIntent(intent: Intent) {
-        openEventIdState.value = intent.getIntExtra("open_event_id", -1).takeIf { it >= 0 }
-        shortcutActionState.value = intent.action?.takeIf { it == AppShortcutManager.ADD_DATE || it == AppShortcutManager.OPEN_CALENDAR }
+        val openEventId = intent.getIntExtra("open_event_id", -1).takeIf { it >= 0 }
+        openEventIdState.value = openEventId
+        if (openEventId != null) {
+            AppShortcutManager.reportPinnedEventUsedIfApplicable(
+                this,
+                openEventId,
+                AppShortcutManager.isPinnedShortcutIntent(intent)
+            )
+        }
+        val shortcut = intent.action?.takeIf {
+            it == AppShortcutManager.ADD_DATE || it == AppShortcutManager.OPEN_CALENDAR
+        }
+        shortcutActionState.value = shortcut
+        when (shortcut) {
+            AppShortcutManager.ADD_DATE -> AppShortcutManager.reportUsed(this, AppShortcutManager.SHORTCUT_ADD_DATE)
+            AppShortcutManager.OPEN_CALENDAR -> AppShortcutManager.reportUsed(this, AppShortcutManager.SHORTCUT_OPEN_CALENDAR)
+        }
     }
 
     private fun migrateLocaleMirror() {

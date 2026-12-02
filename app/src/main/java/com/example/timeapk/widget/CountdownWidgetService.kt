@@ -3,13 +3,13 @@ package com.example.timeapk.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Binder
+import android.text.TextPaint
 import android.util.TypedValue
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
-import android.view.LayoutInflater
-import android.widget.TextView
-import android.widget.FrameLayout
 import com.example.timeapk.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -87,14 +87,19 @@ internal fun buildWidgetItemRemoteViews(
 ): RemoteViews {
     fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
-    val row = LayoutInflater.from(context).inflate(renderStyle.itemLayoutResId, FrameLayout(context), false)
-    val valueView = row.findViewById<TextView>(R.id.widget_item_value)
-    valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, textStyle.valueSp)
+    val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            textStyle.valueSp,
+            context.resources.displayMetrics
+        )
+    }
     val available = (dp(widthDp) - 2 * context.resources.getDimensionPixelSize(R.dimen.widget_content_padding) -
         2 * dp(textStyle.paddingHorizontalDp)).coerceAtLeast(1)
     val candidates = listOf(item.fullValue, item.compactValue, item.shortValue).distinct()
     val fitted = WidgetValueFormatter.fitMeasuredValue(candidates, available.toFloat(), dp(4).toFloat()) {
-        valueView.paint.measureText(it)
+        valuePaint.measureText(it)
     }
     val layout = if (!fitted.stacked) renderStyle.itemLayoutResId else when (renderStyle.itemLayoutResId) {
         R.layout.widget_countdown_item_shadow_dark -> R.layout.widget_countdown_item_stacked_shadow_dark

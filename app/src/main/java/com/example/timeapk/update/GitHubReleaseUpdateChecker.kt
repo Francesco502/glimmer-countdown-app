@@ -65,6 +65,9 @@ class GitHubReleaseUpdateChecker(
             } else {
                 val request = Request.Builder()
                     .url(latestReleaseUrl)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("X-GitHub-Api-Version", "2022-11-28")
+                    .header("User-Agent", "Glimmer/${BuildConfig.VERSION_NAME}")
                     .get()
                     .build()
                 resolvedClient().newCall(request).execute().use { resp ->

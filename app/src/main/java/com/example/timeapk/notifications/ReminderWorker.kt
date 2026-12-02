@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.timeapk.TimeApplication
+import com.example.timeapk.ui.home.calendarCleanupRequired
 import com.example.timeapk.ui.home.eventAfterCleanupAttempt
 import kotlinx.coroutines.flow.first
 
@@ -61,7 +62,7 @@ class ReminderWorker(
                 useRRuleSync = useRRuleSync
             )
             eventAfterScheduleSyncAttempt(event, syncResult)
-        } else {
+        } else if (calendarCleanupRequired(event)) {
             val cleanup = ScheduleSyncManager.removeManagedCalendarEntries(
                 context = applicationContext,
                 event = event,
@@ -72,6 +73,8 @@ class ReminderWorker(
                 result = cleanup,
                 nowMillis = System.currentTimeMillis()
             )
+        } else {
+            event
         }
 
         val persisted = updatedEvent == event || repository.updateScheduleSyncState(event, updatedEvent)
@@ -86,5 +89,6 @@ class ReminderWorker(
         const val KEY_TRIGGER_AT_MILLIS = "trigger_at_millis"
         /** Set by the exact-alarm receiver after it already posted the notification. */
         const val KEY_ALREADY_DELIVERED = "already_delivered"
+        const val KEY_SYNC_TO_SCHEDULE_ENABLED = "sync_to_schedule_enabled"
     }
 }

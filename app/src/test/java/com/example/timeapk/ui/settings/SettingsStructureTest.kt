@@ -90,11 +90,11 @@ class SettingsStructureTest {
         val source = readSource("ui/detail/DetailScreen.kt")
         val screenBlock = source.substringBetween(
             "fun DetailScreen(",
-            "private data class DetailTimeDisplay("
+            "internal data class DetailTimeDisplay("
         )
         val supplementBlock = source.substringBetween(
-            "private fun DetailSupplementSections(",
-            "@Composable\nprivate fun DetailBottomActions("
+            "internal fun DetailSupplementSections(",
+            "@Composable\ninternal fun DetailBottomActions("
         )
 
         assertTrue(screenBlock.contains("detailReminderStatusAction("))
@@ -135,12 +135,12 @@ class SettingsStructureTest {
     fun detailScreenSeparatesCoreHeroCardFromSupplementalSections() {
         val source = readSource("ui/detail/DetailScreen.kt")
         val heroBlock = source.substringBetween(
-            "private fun DetailHeroCard(",
-            "@Composable\nprivate fun DetailSupplementSections("
+            "internal fun DetailHeroCard(",
+            "@Composable\ninternal fun DetailSupplementSections("
         )
         val supplementBlock = source.substringBetween(
-            "private fun DetailSupplementSections(",
-            "@Composable\nprivate fun DetailBottomActions("
+            "internal fun DetailSupplementSections(",
+            "@Composable\ninternal fun DetailBottomActions("
         )
 
         assertTrue(heroBlock.contains("SongPaperSurface("))
@@ -167,8 +167,8 @@ class SettingsStructureTest {
     fun detailScreenHeroDateAndNodeLabelUseDetailTextScale() {
         val source = readSource("ui/detail/DetailScreen.kt")
         val heroBlock = source.substringBetween(
-            "private fun DetailHeroCard(",
-            "@Composable\nprivate fun DetailSupplementSections("
+            "internal fun DetailHeroCard(",
+            "@Composable\ninternal fun DetailSupplementSections("
         )
 
         assertTrue(heroBlock.contains("text = dateStr,\n                    style = MaterialTheme.typography.bodyLarge"))
@@ -181,7 +181,7 @@ class SettingsStructureTest {
     fun detailScreenBirthdayRowsUseSpacedAgeAndDescriptiveZodiacText() {
         val source = readSource("ui/detail/DetailScreen.kt")
         val supplementBlock = source.substringBetween(
-            "private fun DetailSupplementSections(",
+            "internal fun DetailSupplementSections(",
             "@Composable\nprivate fun DetailSupplementTable("
         )
 
@@ -208,8 +208,8 @@ class SettingsStructureTest {
     fun detailScreenCentersSupplementalContentAndKeepsWarningsBelowDetails() {
         val source = readSource("ui/detail/DetailScreen.kt")
         val supplementBlock = source.substringBetween(
-            "private fun DetailSupplementSections(",
-            "@Composable\nprivate fun DetailBottomActions("
+            "internal fun DetailSupplementSections(",
+            "@Composable\ninternal fun DetailBottomActions("
         )
         val labelRowBlock = source.substringAfter("private fun DetailLabelRow(")
 
@@ -225,7 +225,7 @@ class SettingsStructureTest {
         assertTrue(labelRowBlock.contains("if (largeTextLayout)"))
         assertTrue(labelRowBlock.contains("modifier = Modifier.fillMaxWidth()"))
         assertTrue(labelRowBlock.contains("maxLines = 1"))
-        assertTrue(labelRowBlock.contains("Modifier.width(DetailSupplementLabelWidth)"))
+        assertTrue(labelRowBlock.contains("Modifier.widthIn(min = DetailSupplementLabelWidth, max = 96.dp)"))
         assertFalse(labelRowBlock.contains("valueParts: List<String>? = null"))
         assertFalse(labelRowBlock.contains("DetailSegmentedValue("))
         assertFalse(source.contains("private val DetailValueSegmentWidths ="))
@@ -250,8 +250,8 @@ class SettingsStructureTest {
     fun detailScreenUsesFourPrimaryBottomActionsWithoutOverflow() {
         val source = readSource("ui/detail/DetailScreen.kt")
         val bottomBlock = source.substringBetween(
-            "private fun DetailBottomActions(",
-            "private fun detailReminderStatusAction("
+            "internal fun DetailBottomActions(",
+            "internal fun detailReminderStatusAction("
         )
 
         assertTrue(bottomBlock.contains("SongBottomActionBar("))
@@ -334,7 +334,7 @@ class SettingsStructureTest {
             "private val PRESET_COLOR_HEX"
         )
 
-        assertTrue(toggle.contains(".heightIn(min = 44.dp)"))
+        assertTrue(toggle.contains(".defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"))
         assertTrue(toggle.contains("role = Role.Switch"))
         assertTrue(toggle.contains("stateDescription ="))
         assertTrue(toggle.contains("contentAlignment = Alignment.Center"))
@@ -422,6 +422,9 @@ class SettingsStructureTest {
     }
 
     private fun readSource(relative: String): String {
+        if (relative == "ui/settings/SettingsSubScreens.kt") return com.example.timeapk.SettingsSourceFiles.combined()
+        if (relative == "ui/detail/DetailScreen.kt") return com.example.timeapk.DetailSourceFiles.combined()
+        if (relative == "ui/event/EventEntryScreen.kt") return com.example.timeapk.EventEntrySourceFiles.combined()
         val direct = File("src/main/java/com/example/timeapk/$relative")
         if (direct.exists()) {
             return direct.readText(Charsets.UTF_8)

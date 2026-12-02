@@ -36,6 +36,14 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        suspend fun refreshWidgetAndAwait(context: Context, appWidgetId: Int) {
+            val app = context.applicationContext as? TimeApplication ?: return
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            withContext(Dispatchers.IO) {
+                runCoordinatedRefresh(app, appWidgetManager, intArrayOf(appWidgetId))
+            }
+        }
+
         fun getAppWidgetIds(
             context: Context,
             appWidgetManager: AppWidgetManager = AppWidgetManager.getInstance(context)
@@ -60,23 +68,17 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray
         ) {
             if (appWidgetIds.isEmpty()) return
+            val repository = WidgetConfigRepository(context)
+            val defaultConfig = repository.getDefaultConfig()
+            val instanceConfigs = repository.getInstanceConfigs()
             val themeSnapshot = WidgetThemeResolver.resolve(context)
             appWidgetIds.forEach { appWidgetId ->
-                updateSingleWidget(context, appWidgetManager, appWidgetId, themeSnapshot)
+                val sizeBucket = resolveSizeBucket(appWidgetManager.getAppWidgetOptions(appWidgetId))
+                val config = instanceConfigs[appWidgetId] ?: defaultConfig
+                val views = buildWidgetRemoteViews(context, appWidgetId, sizeBucket, config, themeSnapshot)
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+                notifyWidgetListChanged(appWidgetManager, appWidgetId)
             }
-        }
-
-        private suspend fun updateSingleWidget(
-            context: Context,
-            appWidgetManager: AppWidgetManager,
-            appWidgetId: Int,
-            themeSnapshot: WidgetThemeSnapshot
-        ) {
-            val sizeBucket = resolveSizeBucket(appWidgetManager.getAppWidgetOptions(appWidgetId))
-            val config = WidgetConfigRepository(context).getConfigForWidget(appWidgetId)
-            val views = buildWidgetRemoteViews(context, appWidgetId, sizeBucket, config, themeSnapshot)
-            appWidgetManager.updateAppWidget(appWidgetId, views)
-            notifyWidgetListChanged(appWidgetManager, appWidgetId)
         }
 
         internal suspend fun refreshNow(
@@ -85,14 +87,17 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             appWidgetIds: IntArray
         ) {
             val app = context.applicationContext as? TimeApplication ?: return
-            runCoordinatedRefresh(app, appWidgetManager, appWidgetIds)
+            withContext(Dispatchers.IO) {
+                runCoordinatedRefresh(app, appWidgetManager, appWidgetIds)
+            }
         }
 
         internal fun launchRefresh(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetIds: IntArray,
-            pendingResult: PendingResult
+            pendingResult: PendingResult,
+            includeSingleEventWidgets: Boolean = false
         ) {
             val app = context.applicationContext as? TimeApplication
             if (app == null) {
@@ -102,7 +107,12 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             app.launchAppTask {
                 try {
                     withContext(Dispatchers.IO) {
-                        runCoordinatedRefresh(app, appWidgetManager, appWidgetIds)
+                        if (appWidgetIds.isNotEmpty()) {
+                            runCoordinatedRefresh(app, appWidgetManager, appWidgetIds)
+                        }
+                        if (includeSingleEventWidgets) {
+                            SingleEventWidgetProvider.refreshAllAndAwait(app)
+                        }
                     }
                 } finally {
                     pendingResult.finish()
@@ -202,15 +212,16 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
         if (intent.action == Intent.ACTION_DATE_CHANGED) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val appWidgetIds = getAppWidgetIds(context, appWidgetManager)
+            val singleIds = SingleEventWidgetProvider.getAppWidgetIds(context, appWidgetManager)
             WidgetDateBoundaryScheduler.scheduleOrCancel(context)
             // Single-event widgets rely on the same date boundary, so refresh both families.
-            SingleEventWidgetProvider.refreshAll(context)
-            if (appWidgetIds.isEmpty()) return
+            if (appWidgetIds.isEmpty() && singleIds.isEmpty()) return
             launchRefresh(
                 context,
                 appWidgetManager,
                 appWidgetIds,
-                goAsync()
+                goAsync(),
+                includeSingleEventWidgets = singleIds.isNotEmpty()
             )
             return
         }
@@ -245,11 +256,20 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         WidgetDateBoundaryScheduler.scheduleOrCancel(context)
-        val app = context.applicationContext as? TimeApplication ?: return
+        val pending = goAsync()
+        val app = context.applicationContext as? TimeApplication
+        if (app == null) {
+            pending.finish()
+            return
+        }
         app.launchAppTask {
-            val repository = WidgetConfigRepository(app)
-            appWidgetIds.forEach { id ->
-                repository.removeConfigForWidget(id)
+            try {
+                val repository = WidgetConfigRepository(app)
+                appWidgetIds.forEach { id ->
+                    repository.removeConfigForWidget(id)
+                }
+            } finally {
+                pending.finish()
             }
         }
     }

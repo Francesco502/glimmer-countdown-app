@@ -98,7 +98,14 @@ internal object WidgetRenderPolicy {
     /** 单事件小组件的根布局，圆角与透明表面规则与列表小组件一致。 */
     fun resolveSingleEventLayoutResId(config: WidgetConfig): Int {
         val clean = config.sanitize()
-        if (isTransparentSurface(clean)) return R.layout.widget_single_event_transparent
+        if (isTransparentSurface(clean)) {
+            return when (clean.cornerMode) {
+                CORNER_SMALL -> R.layout.widget_single_event_transparent_corner_small
+                CORNER_MEDIUM -> R.layout.widget_single_event_transparent_corner_medium
+                CORNER_LARGE -> R.layout.widget_single_event_transparent_corner_large
+                else -> R.layout.widget_single_event_transparent
+            }
+        }
         return when (clean.cornerMode) {
             CORNER_SMALL -> R.layout.widget_single_event_corner_small
             CORNER_MEDIUM -> R.layout.widget_single_event_corner_medium

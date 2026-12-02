@@ -173,26 +173,34 @@ internal object MilestoneCalendarOwnershipStore {
         context: Context,
         eventId: Int,
         cleanup: () -> CalendarCleanupResult
-    ): CalendarCleanupResult = synchronized(lock) {
-        val initialized = initializedPreferences(context)
-        if (!initialized.isDurable) {
-            return@synchronized CalendarCleanupResult.ProviderFailure(
-                "Calendar ownership registry update failed"
-            )
+    ): CalendarCleanupResult {
+        val state = synchronized(lock) {
+            val initialized = initializedPreferences(context)
+            if (!initialized.isDurable) return@synchronized null
+            readRegistryState(initialized.prefs)
+        } ?: return CalendarCleanupResult.ProviderFailure("Calendar ownership registry update failed")
+        val exactOwnershipPending = eventId in state.exactEventIds || eventId in state.inflightEventIds
+        val legacyScanPending = state.legacyScanPending
+        val cleanupResult = if (exactOwnershipPending || legacyScanPending) {
+            cleanup()
+        } else {
+            CalendarCleanupResult.RemovedOrNotPresent
         }
-        val state = readRegistryState(initialized.prefs)
-        cleanupPendingMilestoneOwnership(
-            exactOwnershipPending =
-                eventId in state.exactEventIds || eventId in state.inflightEventIds,
-            legacyScanPending = state.legacyScanPending,
+        return cleanupPendingMilestoneOwnership(
+            exactOwnershipPending = exactOwnershipPending,
+            legacyScanPending = legacyScanPending,
             scope = MilestoneCleanupScope.EVENT,
-            cleanup = cleanup,
+            cleanup = { cleanupResult },
             clearExactOwnership = {
-                updateRegistryState(initialized.prefs) {
-                    it.copy(
-                        exactEventIds = it.exactEventIds - eventId,
-                        inflightEventIds = it.inflightEventIds - eventId
-                    )
+                synchronized(lock) {
+                    val initialized = initializedPreferences(context)
+                    if (!initialized.isDurable) return@synchronized false
+                    updateRegistryState(initialized.prefs) {
+                        it.copy(
+                            exactEventIds = it.exactEventIds - eventId,
+                            inflightEventIds = it.inflightEventIds - eventId
+                        )
+                    }
                 }
             },
             clearLegacyScan = { true }
@@ -202,28 +210,40 @@ internal object MilestoneCalendarOwnershipStore {
     fun clearAllIfPending(
         context: Context,
         cleanup: () -> CalendarCleanupResult
-    ): CalendarCleanupResult = synchronized(lock) {
-        val initialized = initializedPreferences(context)
-        if (!initialized.isDurable) {
-            return@synchronized CalendarCleanupResult.ProviderFailure(
-                "Calendar ownership registry update failed"
-            )
+    ): CalendarCleanupResult {
+        val state = synchronized(lock) {
+            val initialized = initializedPreferences(context)
+            if (!initialized.isDurable) return@synchronized null
+            readRegistryState(initialized.prefs)
+        } ?: return CalendarCleanupResult.ProviderFailure("Calendar ownership registry update failed")
+        val exactOwnershipPending = state.exactEventIds.isNotEmpty() || state.inflightEventIds.isNotEmpty()
+        val legacyScanPending = state.legacyScanPending
+        val cleanupResult = if (exactOwnershipPending || legacyScanPending) {
+            cleanup()
+        } else {
+            CalendarCleanupResult.RemovedOrNotPresent
         }
-        val state = readRegistryState(initialized.prefs)
-        cleanupPendingMilestoneOwnership(
-            exactOwnershipPending =
-                state.exactEventIds.isNotEmpty() || state.inflightEventIds.isNotEmpty(),
-            legacyScanPending = state.legacyScanPending,
+        return cleanupPendingMilestoneOwnership(
+            exactOwnershipPending = exactOwnershipPending,
+            legacyScanPending = legacyScanPending,
             scope = MilestoneCleanupScope.GLOBAL,
-            cleanup = cleanup,
+            cleanup = { cleanupResult },
             clearExactOwnership = {
-                updateRegistryState(initialized.prefs) {
-                    it.copy(exactEventIds = emptySet(), inflightEventIds = emptySet())
+                synchronized(lock) {
+                    val initialized = initializedPreferences(context)
+                    if (!initialized.isDurable) return@synchronized false
+                    updateRegistryState(initialized.prefs) {
+                        it.copy(exactEventIds = emptySet(), inflightEventIds = emptySet())
+                    }
                 }
             },
             clearLegacyScan = {
-                updateRegistryState(initialized.prefs) {
-                    it.copy(legacyScanPending = false)
+                synchronized(lock) {
+                    val initialized = initializedPreferences(context)
+                    if (!initialized.isDurable) return@synchronized false
+                    updateRegistryState(initialized.prefs) {
+                        it.copy(legacyScanPending = false)
+                    }
                 }
             }
         )

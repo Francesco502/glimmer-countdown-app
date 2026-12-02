@@ -20,7 +20,7 @@ import java.time.LocalDate
 
 /**
  * 单事件大数字小组件：显示一个选定事件（或最近事件）的天数。
- * 背景、圆角、边框与文字对比沿用“默认配置”，实例只保存选中的事件。
+ * 背景、圆角、边框与文字对比可沿用默认配置或保存为实例独立配置，实例同时保存选中的事件。
  */
 class SingleEventWidgetProvider : AppWidgetProvider() {
     companion object {
@@ -57,19 +57,23 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val milestones = prefs.customMilestonesFlow.first()
             val smartMilestones = prefs.smartMilestonesEnabledFlow.first()
             val pinned = prefs.pinnedEventIdsFlow.first()
-            val states = app.repository.getAllEventsSnapshot().map { it.toEventUiState(milestones, smartMilestones) }
+            val dateFormatMode = prefs.dateFormatModeFlow.first()
+            val states = app.repository.getAllEventsSnapshot()
+                .filterNot { it.isArchived }
+                .map { it.toEventUiState(milestones, smartMilestones) }
             val repository = WidgetConfigRepository(context)
             val config = repository.getDefaultConfig().sanitize()
+            val configurations = repository.getAllSingleEventConfigurations()
             val theme = WidgetThemeResolver.resolve(context)
             val today = LocalDate.now()
             val localizedContext = widgetLanguageContext(context)
             ids.forEach { appWidgetId ->
-                val instance = repository.getSingleEventConfiguration(appWidgetId)
+                val instance = configurations[appWidgetId] ?: SingleEventWidgetConfiguration(SINGLE_EVENT_FOLLOW_NEAREST)
                 val target = SingleEventWidgetPolicy.resolveTarget(states, instance.selection, today, pinned)
-                val text = target?.let { SingleEventWidgetPolicy.buildText(localizedContext, it) }
+                val text = target?.let { SingleEventWidgetPolicy.buildText(localizedContext, it, dateFormatMode) }
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-                val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+                val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110).coerceAtLeast(1)
+                val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).coerceAtLeast(1)
                 appWidgetManager.updateAppWidget(
                     appWidgetId,
                     buildViews(localizedContext, appWidgetId, text, instance.appearance ?: config, theme, widthDp, heightDp)
@@ -84,8 +88,11 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             config: WidgetConfig,
             theme: WidgetThemeSnapshot,
             widthDp: Int,
-            heightDp: Int
+            heightDp: Int,
+            attachClickIntent: Boolean = true
         ): RemoteViews {
+            val safeWidthDp = widthDp.coerceAtLeast(1)
+            val safeHeightDp = heightDp.coerceAtLeast(1)
             val style = WidgetRenderPolicy.resolve(config, theme)
             val layout = WidgetRenderPolicy.resolveSingleEventLayoutResId(config)
             return RemoteViews(context.packageName, layout).apply {
@@ -101,37 +108,50 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                     R.id.single_number,
                     TypedValue.COMPLEX_UNIT_SP,
                     if (text?.isToday == true) {
-                        SingleEventWidgetPolicy.todayTextSp(context, text.number, widthDp, heightDp, scale)
+                        SingleEventWidgetPolicy.todayTextSp(context, text.number, safeWidthDp, safeHeightDp, scale)
                     } else {
-                        SingleEventWidgetPolicy.numberTextSp(widthDp, heightDp) * scale
+                        SingleEventWidgetPolicy.numberTextSp(safeWidthDp, safeHeightDp) * scale
                     }
                 )
                 setTextViewTextSize(R.id.single_title, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
                 if (text == null) {
                     setContentDescription(R.id.widget_root, context.getString(R.string.home_empty_title))
                     setTextViewText(R.id.single_label, "")
+                    setViewVisibility(R.id.single_label, View.GONE)
                     setTextViewText(R.id.single_number, "")
+                    setViewVisibility(R.id.single_number, View.GONE)
                     setTextViewText(R.id.single_unit, "")
+                    setViewVisibility(R.id.single_unit, View.GONE)
                     setTextViewText(R.id.single_title, context.getString(R.string.home_empty_title))
+                    setViewVisibility(R.id.single_title, View.VISIBLE)
                     setViewVisibility(R.id.single_date, View.GONE)
                 } else {
+                    val valuePhrase = listOf(text.label, text.number, text.unit)
+                        .filter(String::isNotBlank)
+                        .joinToString(" ")
                     setContentDescription(
                         R.id.widget_root,
-                        "${text.title}, ${text.label} ${text.number} ${text.unit}, ${text.dateText}"
+                        listOf(text.title, valuePhrase, text.dateText)
+                            .filter(String::isNotBlank)
+                            .joinToString(", ")
                     )
                     setTextViewText(R.id.single_label, text.label)
                     setViewVisibility(R.id.single_label, if (text.label.isEmpty()) View.GONE else View.VISIBLE)
                     setTextViewText(R.id.single_number, text.number)
+                    setViewVisibility(R.id.single_number, View.VISIBLE)
                     setTextViewText(R.id.single_unit, text.unit)
                     setViewVisibility(R.id.single_unit, if (text.unit.isEmpty()) View.GONE else View.VISIBLE)
                     setTextViewText(R.id.single_title, text.title)
+                    setViewVisibility(R.id.single_title, View.VISIBLE)
                     setTextViewText(R.id.single_date, text.dateText)
                     setViewVisibility(
                         R.id.single_date,
-                        if (SingleEventWidgetPolicy.showsDate(widthDp, heightDp)) View.VISIBLE else View.GONE
+                        if (SingleEventWidgetPolicy.showsDate(safeWidthDp, safeHeightDp)) View.VISIBLE else View.GONE
                     )
                 }
-                setOnClickPendingIntent(R.id.widget_root, openIntent(context, appWidgetId, text?.eventId))
+                if (attachClickIntent) {
+                    setOnClickPendingIntent(R.id.widget_root, openIntent(context, appWidgetId, text?.eventId))
+                }
             }
         }
 
@@ -180,10 +200,19 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         WidgetDateBoundaryScheduler.scheduleOrCancel(context)
-        val app = context.applicationContext as? TimeApplication ?: return
+        val pending = goAsync()
+        val app = context.applicationContext as? TimeApplication
+        if (app == null) {
+            pending.finish()
+            return
+        }
         app.launchAppTask {
-            val repository = WidgetConfigRepository(app)
-            appWidgetIds.forEach { repository.removeSingleEventSelection(it) }
+            try {
+                val repository = WidgetConfigRepository(app)
+                appWidgetIds.forEach { repository.removeSingleEventSelection(it) }
+            } finally {
+                pending.finish()
+            }
         }
     }
 

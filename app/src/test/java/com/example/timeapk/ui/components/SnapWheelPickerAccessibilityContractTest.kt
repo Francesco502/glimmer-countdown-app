@@ -25,8 +25,8 @@ class SnapWheelPickerAccessibilityContractTest {
 
     @Test
     fun everyProductionWheelSuppliesLocalizedAccessibilityLabel() {
-        val eventEntry = readProjectFile("app/src/main/java/com/example/timeapk/ui/event/EventEntryScreen.kt")
-        val settings = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsSubScreens.kt")
+        val eventEntry = com.example.timeapk.EventEntrySourceFiles.combined()
+        val settings = com.example.timeapk.SettingsSourceFiles.combined()
         val datePicker = readProjectFile("app/src/main/java/com/example/timeapk/ui/components/BottomSheetDatePicker.kt")
 
         assertEquals(4, eventEntry.countOccurrences("SnapWheelPicker("))

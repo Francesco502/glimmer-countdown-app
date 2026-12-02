@@ -3,6 +3,7 @@ package com.example.timeapk.data
 import java.nio.ByteBuffer
 import java.io.ByteArrayOutputStream
 import java.io.BufferedInputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.CodingErrorAction
@@ -23,7 +24,7 @@ enum class BackupParseFailure {
     NO_EVENTS_FOUND
 }
 
-// ponytail: bound in-memory parsing on phones; use streaming if larger backups are required.
+// ponytail: bound in-memory JSON/text backup parsing on phones; ZIP archives stream to a staging directory.
 const val MAX_BACKUP_IMPORT_BYTES = 8 * 1024 * 1024
 
 class BackupInputTooLargeException(internal val archive: Boolean = false) : IOException("Backup exceeds its size limit")
@@ -51,13 +52,30 @@ data class BackupParseResult(
 
 internal fun parseBackupImport(input: InputStream): Pair<BackupParseResult, BackupArchivePayload?> {
     val buffered = BufferedInputStream(input)
+    if (!isZipHeader(buffered)) return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
+    return handleZipReadErrors { BackupArchiveCodec.read(buffered) }
+}
+
+internal fun parseBackupImportToStagingDir(
+    input: InputStream,
+    stagingDir: File
+): Pair<BackupParseResult, StagedBackupArchivePayload?> {
+    val buffered = BufferedInputStream(input)
+    if (!isZipHeader(buffered)) return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
+    return handleZipReadErrors { BackupArchiveCodec.readToStagingDir(buffered, stagingDir) }
+}
+
+private fun isZipHeader(buffered: BufferedInputStream): Boolean {
     buffered.mark(4)
     val zip = buffered.read() == 'P'.code && buffered.read() == 'K'.code &&
         buffered.read() == 3 && buffered.read() == 4
     buffered.reset()
-    if (!zip) return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
-    return try {
-        BackupArchiveCodec.read(buffered)
+    return zip
+}
+
+private inline fun <T> handleZipReadErrors(block: () -> Pair<BackupParseResult, T>): Pair<BackupParseResult, T?> =
+    try {
+        block()
     } catch (large: BackupInputTooLargeException) {
         throw large
     } catch (_: IllegalArgumentException) {
@@ -69,7 +87,6 @@ internal fun parseBackupImport(input: InputStream): Pair<BackupParseResult, Back
     } catch (_: java.io.EOFException) {
         invalidZipBackup() to null
     }
-}
 
 private fun invalidZipBackup() = BackupParseResult(
     emptyList(), BackupSource.ZIP, 0, 0, 0, BackupParseFailure.UNSUPPORTED_FORMAT

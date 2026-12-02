@@ -23,8 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,11 +47,11 @@ import java.time.ZoneOffset
 @Composable
 fun SongDateWheelPickerDialog(
     initialDateMillis: Long,
-    initialIsLunar: Boolean = false,
     onDismissRequest: () -> Unit,
     onConfirm: (Long, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
     title: String,
+    modifier: Modifier = Modifier,
+    initialIsLunar: Boolean = false,
     yearRange: IntRange = 1900..2100
 ) {
     val initialDate = remember(initialDateMillis) {
@@ -138,8 +139,18 @@ fun SongDateWheelPickerDialog(
     }
 
     fun lunarToSolarDate(year: Int, month: Int, day: Int): LocalDate? {
-        val monthObj = try {
+        val requestedMonthObj = try {
             LunarMonth.fromYm(year, month)
+        } catch (_: Throwable) {
+            null
+        }
+        val effectiveMonth = if (requestedMonthObj == null && month < 0) {
+            kotlin.math.abs(month)
+        } else {
+            month
+        }
+        val monthObj = requestedMonthObj ?: try {
+            LunarMonth.fromYm(year, effectiveMonth)
         } catch (_: Throwable) {
             null
         }
@@ -149,7 +160,7 @@ fun SongDateWheelPickerDialog(
             day.coerceAtLeast(1)
         }
         val solar = try {
-            Lunar.fromYmd(year, month, safeDay).solar
+            Lunar.fromYmd(year, effectiveMonth, safeDay).solar
         } catch (_: Throwable) {
             return null
         }
@@ -168,29 +179,62 @@ fun SongDateWheelPickerDialog(
         return true
     }
 
-    fun monthLabel(value: Int): String {
+    val isEnglish = LocalConfiguration.current.locales[0].language == "en"
+    val leapMonthValue = lunarMonths.firstOrNull { it < 0 }
+    val leapMonthEnglishLabel = leapMonthValue?.let {
+        stringResource(R.string.lunar_leap_month_number_format, kotlin.math.abs(it))
+    }
+    val lunarMonthLabels = remember(currentLunar?.year, lunarMonths, lunarMonthSuffix, isEnglish, leapMonthEnglishLabel) {
         val lunar = currentLunar
-        return if (!isLunarMode || lunar == null || lunarMonths.isEmpty()) {
-            value.toString().padStart(2, '0')
+        if (lunar == null || lunarMonths.isEmpty()) {
+            emptyMap()
         } else {
-            try {
-                Lunar.fromYmd(lunar.year, value, 1).monthInChinese + lunarMonthSuffix
-            } catch (_: Throwable) {
-                value.toString()
+            lunarMonths.associateWith { value ->
+                if (isEnglish) {
+                    if (value < 0) leapMonthEnglishLabel ?: "Leap ${kotlin.math.abs(value)}"
+                    else value.toString().padStart(2, '0')
+                } else {
+                    try {
+                        Lunar.fromYmd(lunar.year, value, 1).monthInChinese + lunarMonthSuffix
+                    } catch (_: Throwable) {
+                        value.toString()
+                    }
+                }
+            }
+        }
+    }
+    val lunarDayLabels = remember(currentLunar?.year, currentLunar?.month, lunarDays, isEnglish) {
+        val lunar = currentLunar
+        if (lunar == null || lunarDays.isEmpty()) {
+            emptyMap()
+        } else {
+            lunarDays.associateWith { value ->
+                if (isEnglish) {
+                    value.toString().padStart(2, '0')
+                } else {
+                    try {
+                        Lunar.fromYmd(lunar.year, lunar.month, value).dayInChinese
+                    } catch (_: Throwable) {
+                        value.toString()
+                    }
+                }
             }
         }
     }
 
-    fun dayLabel(value: Int): String {
-        val lunar = currentLunar
-        return if (!isLunarMode || lunar == null || lunarDays.isEmpty()) {
+    fun monthLabel(value: Int): String {
+        return if (!isLunarMode || currentLunar == null || lunarMonths.isEmpty()) {
             value.toString().padStart(2, '0')
         } else {
-            try {
-                Lunar.fromYmd(lunar.year, lunar.month, value).dayInChinese
-            } catch (_: Throwable) {
-                value.toString()
-            }
+            lunarMonthLabels[value] ?: value.toString()
+        }
+    }
+
+    fun dayLabel(value: Int): String {
+        return if (!isLunarMode || currentLunar == null || lunarDays.isEmpty()) {
+            value.toString().padStart(2, '0')
+        } else {
+            lunarDayLabels[value] ?: value.toString()
         }
     }
 

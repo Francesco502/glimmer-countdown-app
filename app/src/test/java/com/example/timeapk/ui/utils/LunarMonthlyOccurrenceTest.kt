@@ -25,4 +25,13 @@ class LunarMonthlyOccurrenceTest {
         assertEquals(origin, previousOccurrenceDate(origin, leap.minusDays(1), REPEAT_MONTHLY, isLunar = true))
         assertEquals(1L, lunarMonthsBetween(origin, leap))
     }
+
+    @Test
+    fun extremeYearsOutsideTableBoundsDoNotCrash() {
+        val origin = LocalDate.of(1900, 1, 15)
+        val farFuture = LocalDate.of(2100, 6, 1)
+        assertEquals(origin, nextOccurrenceDate(LocalDate.of(2100, 1, 1), farFuture, REPEAT_MONTHLY, isLunar = true)
+            .let { if (it == LocalDate.of(2100, 1, 1) || !it.isBefore(farFuture)) origin else it })
+        lunarMonthsBetween(origin, farFuture)
+    }
 }

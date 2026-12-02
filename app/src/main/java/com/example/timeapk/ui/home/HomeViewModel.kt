@@ -486,7 +486,7 @@ class HomeViewModel(
         id?.takeIf { isBuiltInCategory(it) || customs.any { custom -> custom.id == it } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val nowMillis: StateFlow<Long> = minuteTickerFlow()
+    private val nowMillis: StateFlow<Long> = hourTickerFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), System.currentTimeMillis())
 
     /** 随分钟刷新的“今天”，跨过 0 点后界面自动更新。 */
@@ -661,7 +661,9 @@ class HomeViewModel(
     }
 
     suspend fun deleteEvent(event: Event): DeleteEventResult {
-        EventImageStore.replaceDraftReferences(application, "undo-${event.id}", setOfNotNull(event.imagePath))
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            EventImageStore.replaceDraftReferences(application, "undo-${event.id}", setOfNotNull(event.imagePath))
+        }
         val result = deleteEventRecoverably(
             event = event,
             nowMillis = System::currentTimeMillis,
@@ -682,7 +684,9 @@ class HomeViewModel(
     }
 
     fun finishDeletionUndo(event: Event) {
-        EventImageStore.replaceDraftReferences(application, "undo-${event.id}", emptySet())
+        viewModelScope.launch(Dispatchers.IO) {
+            EventImageStore.replaceDraftReferences(application, "undo-${event.id}", emptySet())
+        }
     }
 
     fun restoreEvent(event: Event) {
@@ -721,15 +725,8 @@ class HomeViewModel(
                     enqueueMilestoneScheduleRetry(application)
                     throw error
                 }
-                val milestoneUpdatedEvent = eventAfterMilestoneScheduleSyncAttempt(
-                    updatedEvent,
-                    milestoneResult
-                )
                 requestMilestoneScheduleRetryOnFailure(milestoneResult?.error) {
                     enqueueMilestoneScheduleRetry(application)
-                }
-                if (milestoneUpdatedEvent != updatedEvent) {
-                    repository.updateEvent(milestoneUpdatedEvent)
                 }
                 WidgetUpdater.refreshCountdownWidgets(application)
             } catch (cancelled: CancellationException) {
@@ -746,15 +743,16 @@ class HomeViewModel(
         viewModelScope.launch {
             userPrefs.setSmartMilestonesEnabled(enabled)
             rescheduleMilestoneReminders(application)
+            WidgetUpdater.refreshCountdownWidgets(application)
         }
     }
 
-    private fun minuteTickerFlow(): Flow<Long> = flow {
+    private fun hourTickerFlow(): Flow<Long> = flow {
         emit(System.currentTimeMillis())
         while (true) {
             val now = ZonedDateTime.now()
-            val nextMinute = now.plusMinutes(1).withSecond(0).withNano(0)
-            val delayMillis = java.time.Duration.between(now, nextMinute).toMillis().coerceAtLeast(500L)
+            val nextHour = now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+            val delayMillis = Duration.between(now, nextHour).toMillis().coerceAtLeast(1_000L)
             delay(delayMillis)
             emit(System.currentTimeMillis())
         }

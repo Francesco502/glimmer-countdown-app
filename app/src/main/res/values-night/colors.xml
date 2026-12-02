@@ -8,10 +8,6 @@
     <color name="widget_surface_highlight_color">#00FFFFFF</color>
     <color name="widget_surface_highlight_fade_color">#00FFFFFF</color>
     <color name="widget_stroke_color">#40EDE8DD</color>
-    <color name="widget_item_surface_color">#FF27272B</color>
-    <color name="widget_item_highlight_color">#00FFFFFF</color>
-    <color name="widget_item_highlight_fade_color">#00FFFFFF</color>
-    <color name="widget_item_stroke_color">#33EDE8DD</color>
     <color name="widget_text_primary_color">#FFEDE8DD</color>
     <color name="widget_text_secondary_color">#FFC8BBAA</color>
     <color name="widget_text_accent_color">#FFF6D9A6</color>

@@ -83,14 +83,24 @@ class ExactReminderAlarmReceiver : BroadcastReceiver() {
         when (kind) {
             ExactAlarmKind.EVENT_REMINDER -> {
                 val eventId = payload.getInt(ReminderWorker.KEY_EVENT_ID, 0)
+                val syncToSchedule = payload.getBoolean(ReminderWorker.KEY_SYNC_TO_SCHEDULE_ENABLED, false)
                 val input = Data.Builder()
                     .putAll(payload)
                     .putBoolean(ReminderWorker.KEY_ALREADY_DELIVERED, delivered)
                     .build()
+                val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+                    .setInputData(input)
+                    .addTag("$REMIND_TAG_PREFIX$eventId")
+                    .apply {
+                        if (delivered && syncToSchedule) {
+                            setInitialDelay(60_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        }
+                    }
+                    .build()
                 wm.enqueueUniqueWork(
                     "$REMIND_EXACT_FOLLOW_UP_WORK_PREFIX$eventId",
                     ExistingWorkPolicy.REPLACE,
-                    OneTimeWorkRequestBuilder<ReminderWorker>().setInputData(input).build()
+                    request
                 )
             }
             ExactAlarmKind.MILESTONE_REMINDER -> {
@@ -100,10 +110,15 @@ class ExactReminderAlarmReceiver : BroadcastReceiver() {
                     .putAll(payload)
                     .putBoolean(MilestoneReminderWorker.KEY_ALREADY_DELIVERED, delivered)
                     .build()
+                val request = OneTimeWorkRequestBuilder<MilestoneReminderWorker>()
+                    .setInputData(input)
+                    .addTag(MILESTONE_REMIND_TAG)
+                    .addTag("${MILESTONE_REMIND_TAG}_$eventId")
+                    .build()
                 wm.enqueueUniqueWork(
                     "$MILESTONE_EXACT_FOLLOW_UP_WORK_PREFIX$eventId",
                     ExistingWorkPolicy.REPLACE,
-                    OneTimeWorkRequestBuilder<MilestoneReminderWorker>().setInputData(input).build()
+                    request
                 )
             }
         }

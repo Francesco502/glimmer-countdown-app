@@ -205,7 +205,7 @@ private fun normalizeRepeatType(value: String): String {
 }
 
 private fun escapeCsvField(s: String): String {
-    return if (s.contains(',') || s.contains('"') || s.contains('\n')) {
+    return if (s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r')) {
         "\"" + s.replace("\"", "\"\"") + "\""
     } else {
         s
@@ -213,7 +213,7 @@ private fun escapeCsvField(s: String): String {
 }
 
 fun List<Event>.toCsvString(): String {
-    val header = "title,date,category,note,colorHex,repeatType,remindDaysBefore,reminderTimeMinutesOfDay,remindEnabled,syncToScheduleEnabled,createdAt,isLunar"
+    val header = "title,date,category,note,colorHex,repeatType,remindDaysBefore,reminderTimeMinutesOfDay,remindEnabled,syncToScheduleEnabled,createdAt,isLunar,isArchived,remindLeadDays"
     val lines = mutableListOf(header)
     for (e in this) {
         lines.add(
@@ -229,7 +229,9 @@ fun List<Event>.toCsvString(): String {
                 e.remindEnabled.toString(),
                 e.syncToScheduleEnabled.toString(),
                 e.createdAt.toString(),
-                e.isLunar.toString()
+                e.isLunar.toString(),
+                e.isArchived.toString(),
+                escapeCsvField(e.remindLeadDays.orEmpty())
             ).joinToString(",")
         )
     }

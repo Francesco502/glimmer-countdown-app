@@ -49,6 +49,15 @@ object LocaleUtils {
         return if (locales[0]?.language == Locale.ENGLISH.language) LANG_EN else LANG_ZH
     }
 
+    /** Returns a localized Context without mutating the process default locale. */
+    fun localizedContext(context: Context): Context {
+        val mode = platformLocaleMode(context) ?: LocalePreferenceMirror.read(context) ?: LANG_ZH
+        val locale = localeFor(mode)
+        return context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            setLocale(locale)
+        })
+    }
+
     /** Keeps the synchronous SharedPreferences mirror aligned with a system-side language change. */
     fun syncMirrorFromSystem(context: Context) {
         val mode = platformLocaleMode(context) ?: return

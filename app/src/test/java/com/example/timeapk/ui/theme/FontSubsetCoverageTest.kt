@@ -42,6 +42,14 @@ class FontSubsetCoverageTest {
         assertTrue("glimmer_xiaowei_regular.ttf is missing ${describe(missing)}", missing.isEmpty())
     }
 
+    @Test
+    fun xiaoweiFont_coversMiddleDotAndHyphenPunctuation() {
+        val cmap = readCmap(fontFile("glimmer_xiaowei_regular.ttf"))
+        val required = listOf(0x00B7, 0x2010)
+        val missing = required.filter { it !in cmap }
+        assertTrue("glimmer_xiaowei_regular.ttf is missing ${describe(missing)}", missing.isEmpty())
+    }
+
     private fun describe(codePoints: List<Int>): String =
         codePoints.distinct().joinToString { "'${String(Character.toChars(it))}'(U+%04X)".format(it) }
 

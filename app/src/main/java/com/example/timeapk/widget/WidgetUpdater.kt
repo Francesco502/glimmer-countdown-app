@@ -16,4 +16,14 @@ object WidgetUpdater {
         if (ids.isEmpty()) return
         CountdownAppWidgetProvider.refreshAllWidgets(context)
     }
+
+    suspend fun refreshCountdownWidgetsAndAwait(context: Context) {
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        if (SingleEventWidgetProvider.getAppWidgetIds(context, appWidgetManager).isNotEmpty()) {
+            SingleEventWidgetProvider.refreshAllAndAwait(context)
+        }
+        if (CountdownAppWidgetProvider.getAppWidgetIds(context, appWidgetManager).isNotEmpty()) {
+            CountdownAppWidgetProvider.refreshAllWidgetsAndAwait(context)
+        }
+    }
 }

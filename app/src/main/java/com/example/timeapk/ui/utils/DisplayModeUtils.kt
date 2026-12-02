@@ -20,13 +20,17 @@ object DisplayModes {
     const val MILESTONE = 4
 }
 
-fun getAvailableDisplayModes(eventState: EventUiState, showMilestone: Boolean): List<Int> {
+fun getAvailableDisplayModes(
+    eventState: EventUiState,
+    showMilestone: Boolean,
+    today: LocalDate = LocalDate.now()
+): List<Int> {
     val category = eventState.event.category
     val isRepeating = eventState.event.repeatType != REPEAT_NONE
     val isPast = eventState.isPast
     val hasMilestone = showMilestone && eventState.nextMilestoneDays != null && eventState.nextMilestoneValue != null
-    val targetLocalDate = com.example.timeapk.ui.utils.eventDateToLocalDate(eventState.event.date)
-    val hasStarted = !targetLocalDate.isAfter(java.time.LocalDate.now())
+    val targetLocalDate = eventDateToLocalDate(eventState.event.date)
+    val hasStarted = !targetLocalDate.isAfter(today)
 
     val modes = mutableListOf<Int>()
 

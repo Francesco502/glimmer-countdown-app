@@ -34,6 +34,7 @@ import com.example.timeapk.R
 import com.example.timeapk.ui.common.LocalCustomCategories
 import com.example.timeapk.ui.common.categoryColor
 import com.example.timeapk.ui.components.SongDateWheelPickerDialog
+import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.InkRuleLine
 import com.example.timeapk.ui.theme.SongCalendarCell
 import com.example.timeapk.ui.theme.SongDesignTokens
@@ -202,9 +203,13 @@ internal fun MonthCalendarView(
                 targetState = currentMonth,
                 transitionSpec = {
                     val forward = targetState > initialState
-                    (slideInHorizontally { width -> if (forward) width / 4 else -width / 4 } + fadeIn())
+                    (slideInHorizontally(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { width ->
+                        if (forward) width / 4 else -width / 4
+                    } + fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()))
                         .togetherWith(
-                            slideOutHorizontally { width -> if (forward) -width / 4 else width / 4 } + fadeOut()
+                            slideOutHorizontally(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { width ->
+                                if (forward) -width / 4 else width / 4
+                            } + fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
                         )
                 },
                 label = "calendarMonth",
@@ -225,6 +230,20 @@ internal fun MonthCalendarView(
                     )
                 }
             ) { month ->
+                val monthEventsByDate = remember(events, month) {
+                    if (month == currentMonth) eventsByDate
+                    else calendarOccurrencesForMonth(events, month).groupBy { it.date }
+                }
+                val lunarLabelsByDate = remember(month, showLunarInCells) {
+                    if (!showLunarInCells) {
+                        emptyMap()
+                    } else {
+                        (1..month.lengthOfMonth()).associate { day ->
+                            val date = month.atDay(day)
+                            date to calendarLunarCellLabel(date)
+                        }
+                    }
+                }
                 val weeks = remember(month) {
                     buildList {
                         repeat(month.atDay(1).dayOfWeek.value - 1) { add(null) }
@@ -240,7 +259,7 @@ internal fun MonthCalendarView(
                                 if (date == null) {
                                     Spacer(Modifier.weight(1f).height(SongDesignTokens.CalendarCellMinHeight.dp))
                                 } else {
-                                    val dayEvents = eventsByDate[date].orEmpty()
+                                    val dayEvents = monthEventsByDate[date].orEmpty()
                                     val isSelected = date == currentPickedDate
                                     val isToday = date == selectedDate
                                     val cellContent = calendarDayCellContent(date, dayEvents)
@@ -257,7 +276,7 @@ internal fun MonthCalendarView(
                                         date.format(selectedDateFormatter),
                                         dayState
                                     )
-                                    val lunar = if (showLunarInCells) remember(date) { calendarLunarCellLabel(date) } else null
+                                    val lunar = lunarLabelsByDate[date]
                                     val bars = calendarCellBarCategories(dayEvents).map { category ->
                                         HomeEventColorPolicy.categoryMarker(
                                             categoryColor(category, customCategories), colors.onBackground, colors.background

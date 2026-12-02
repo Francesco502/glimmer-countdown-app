@@ -55,11 +55,52 @@ fun buildReminderStatus(
         )
     }
 
-    if (!event.remindEnabled) {
+    if (!event.remindEnabled && !event.syncToScheduleEnabled) {
         return ReminderStatusSummary(
             level = ReminderStatusLevel.Off,
             messageKey = "reminder_status_off",
             primaryAction = ReminderStatusAction.EnableReminder
+        )
+    }
+
+    if (!event.remindEnabled) {
+        if (!calendarPermissionGranted) {
+            return ReminderStatusSummary(
+                level = ReminderStatusLevel.Warning,
+                messageKey = "reminder_status_calendar_permission_needed",
+                primaryAction = ReminderStatusAction.OpenCalendarSettings,
+                appReminderAvailable = false,
+                scheduleSyncAvailable = false
+            )
+        }
+        if (!hasWritableCalendar) {
+            return ReminderStatusSummary(
+                level = ReminderStatusLevel.Warning,
+                messageKey = "reminder_status_no_writable_calendar",
+                primaryAction = ReminderStatusAction.DisableScheduleSync,
+                appReminderAvailable = false,
+                scheduleSyncAvailable = false
+            )
+        }
+        if (!event.lastScheduleSyncError.isNullOrBlank()) {
+            return ReminderStatusSummary(
+                level = ReminderStatusLevel.Error,
+                messageKey = "reminder_status_schedule_sync_failed",
+                detailResId = scheduleSyncDisplayDetail(event.lastScheduleSyncError),
+                primaryAction = ReminderStatusAction.RebuildScheduleSync,
+                appReminderAvailable = false,
+                scheduleSyncAvailable = false
+            )
+        }
+        return ReminderStatusSummary(
+            level = ReminderStatusLevel.Ready,
+            messageKey = if (event.lastScheduleSyncAt != null) {
+                "reminder_status_schedule_ready"
+            } else {
+                "reminder_status_schedule_pending"
+            },
+            appReminderAvailable = false,
+            scheduleSyncAvailable = event.lastScheduleSyncAt != null
         )
     }
 

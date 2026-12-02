@@ -30,6 +30,7 @@ class RescheduleBroadcastReceiver : BroadcastReceiver() {
                 RescheduleAllWorker.enqueue(context, action)
             }
             ACTION_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
+                WidgetDateBoundaryScheduler.scheduleOrCancel(context)
                 // Granting exact alarms moves reminders onto AlarmManager; force a full rebuild.
                 RescheduleAllWorker.enqueue(context, REASON_EXACT_ALARM_PERMISSION_CHANGED)
             }

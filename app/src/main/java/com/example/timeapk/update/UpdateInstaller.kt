@@ -23,6 +23,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -112,6 +113,15 @@ object UpdateInstaller {
         if (!apkFile.isFile || apkFile.length() <= 0L) return false
         if (!isAppInForeground(context)) return false
         return runCatching { installApk(context, apkFile) }.isSuccess
+    }
+
+    /** Removes stale downloaded APKs and partial files when no download is in flight. */
+    fun cleanupStaleUpdates(context: Context) {
+        if (downloadMutex.isLocked) return
+        val dir = File(context.filesDir, "updates")
+        if (dir.exists()) {
+            runCatching { dir.deleteRecursively() }
+        }
     }
 
     fun isAppInForeground(context: Context): Boolean {
@@ -240,12 +250,20 @@ internal suspend fun writeDownloadedApk(
             // Verified before the atomic move, so a bad download never replaces a good APK.
             throw UpdateChecksumException(expectedSha256, actualSha256)
         }
-        Files.move(
-            partialFile.toPath(),
-            apkFile.toPath(),
-            StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING
-        )
+        try {
+            Files.move(
+                partialFile.toPath(),
+                apkFile.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(
+                partialFile.toPath(),
+                apkFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
         return actualSha256
     } finally {
         partialFile.delete()

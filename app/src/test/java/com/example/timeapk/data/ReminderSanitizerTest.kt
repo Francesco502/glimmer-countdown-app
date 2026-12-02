@@ -17,4 +17,21 @@ class ReminderSanitizerTest {
         assertEquals(1439, sanitizeReminderTimeMinutesOfDay(1440))
         assertEquals(1439, sanitizeReminderTimeMinutesOfDay(9999))
     }
+
+    @Test
+    fun sanitizedReminderConfig_trimsLeadDaysAndAlignsRemindDaysBefore() {
+        val raw = Event(
+            title = "Trim test",
+            date = 0L,
+            category = CATEGORY_OTHER,
+            remindDaysBefore = -3,
+            remindLeadDays = " 1 , 7 , 7 , invalid ",
+            reminderTimeMinutesOfDay = 9 * 60
+        )
+
+        val sanitized = raw.sanitizedReminderConfig()
+
+        assertEquals(7, sanitized.remindDaysBefore)
+        assertEquals("7,1", sanitized.remindLeadDays)
+    }
 }

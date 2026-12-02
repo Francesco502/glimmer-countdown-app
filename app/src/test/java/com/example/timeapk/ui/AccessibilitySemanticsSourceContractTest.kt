@@ -26,9 +26,9 @@ class AccessibilitySemanticsSourceContractTest {
 
     @Test
     fun detailTimeDisplayOwnsLocalizedValueModeAndCycleActionSemantics() {
-        val detailSource = projectFile("app/src/main/java/com/example/timeapk/ui/detail/DetailScreen.kt")
-        val hero = detailSource.substringAfter("private fun DetailHeroCard(")
-            .substringBefore("private fun DetailSupplementSections(")
+        val detailSource = com.example.timeapk.DetailSourceFiles.combined()
+        val hero = detailSource.substringAfter("internal fun DetailHeroCard(")
+            .substringBefore("internal fun DetailSupplementSections(")
         val baseStrings = projectFile("app/src/main/res/values/strings.xml")
         val englishStrings = projectFile("app/src/main/res/values-en/strings.xml")
         val chineseStrings = projectFile("app/src/main/res/values-zh/strings.xml")

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import com.example.timeapk.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,7 +73,15 @@ fun EventShareCard(
     var rendered by remember(data) { mutableStateOf<Result<Bitmap>?>(null) }
     LaunchedEffect(data) {
         rendered = withContext(Dispatchers.Default) {
-            runCatching { EventShareImageRenderer().render(data) }
+            try {
+                Result.success(EventShareImageRenderer().renderPreview(data))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            } catch (oom: OutOfMemoryError) {
+                Result.failure(oom)
+            }
         }
     }
     // Do not recycle the preview on dispose: RenderThread may still draw the last

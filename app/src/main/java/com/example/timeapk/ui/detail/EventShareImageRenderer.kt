@@ -26,6 +26,17 @@ class EventShareImageRenderer {
         }
     }
 
+    fun renderPreview(data: EventShareCardData, scale: Float = 0.5f): Bitmap {
+        val safeScale = scale.coerceIn(0.25f, 1f)
+        val width = (SHARE_IMAGE_WIDTH_PX * safeScale).toInt().coerceAtLeast(1)
+        val height = (SHARE_IMAGE_HEIGHT_PX * safeScale).toInt().coerceAtLeast(1)
+        return createBitmap(width, height).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            canvas.scale(safeScale, safeScale)
+            drawShareCard(canvas, data)
+        }
+    }
+
     private fun drawShareCard(canvas: Canvas, data: EventShareCardData) {
         val palette = when (data.paper) {
             SharePaper.Xuan -> Palette(0xFFF5F3ED, 0xFFFFFBF5, 0xFF1F1F1F, 0xFF62584C, 0xFF913824)
@@ -75,47 +86,89 @@ class EventShareImageRenderer {
             textSize = 42f
             this.typeface = typeface
         }
-        drawCenteredText(canvas, data.dateText, datePaint, 790, 540f, 207f, maxLines = 1)
+        val dateLayout = buildStaticLayout(data.dateText, datePaint, 790, maxLines = 1)
+        val dateTop = 207f
+        drawStaticLayout(canvas, dateLayout, 540f, dateTop)
+        var y = dateTop + dateLayout.height
+
         data.lunarText?.let { lunar ->
-            datePaint.textSize = 36f
-            drawCenteredText(canvas, lunar, datePaint, 790, 540f, 265f, maxLines = 1)
+            val lunarPaint = TextPaint(datePaint).apply { textSize = 36f }
+            val lunarLayout = buildStaticLayout(lunar, lunarPaint, 790, maxLines = 1)
+            val lunarTop = y + 8f
+            drawStaticLayout(canvas, lunarLayout, 540f, lunarTop)
+            y = lunarTop + lunarLayout.height
         }
 
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = withAlpha(ink, 42)
             strokeWidth = 2f
         }
-        canvas.drawLine(240f, 335f, 840f, 335f, dividerPaint)
+        val topDividerY = maxOf(335f, y + 24f)
+        canvas.drawLine(240f, topDividerY, 840f, topDividerY, dividerPaint)
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = withAlpha(ink, 235)
             textSize = if (data.title.length > 12) 62f else 82f
             this.typeface = typeface
         }
-        drawCenteredText(canvas, data.title, titlePaint, 800, 540f, 399f, maxLines = 3)
-
-        canvas.drawLine(280f, 686f, 800f, 686f, dividerPaint)
-
+        val titleLayout = buildStaticLayout(data.title, titlePaint, 800, maxLines = 3)
         val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ink
             textSize = if (data.timeText.length > 8) 82f else 121f
             this.typeface = typeface
         }
-        drawCenteredText(canvas, data.timeText, timePaint, 820, 540f, 726f, maxLines = 2)
-
-        if (data.timeLabel.isNotBlank()) {
+        var timeLayout = buildStaticLayout(data.timeText, timePaint, 820, maxLines = 2)
+        if (timeLayout.lineCount > 1 && timePaint.textSize > 90f) {
+            timePaint.textSize = 90f
+            timeLayout = buildStaticLayout(data.timeText, timePaint, 820, maxLines = 2)
+        }
+        val timeLabelLayout = data.timeLabel.takeIf { it.isNotBlank() }?.let { label ->
             val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = mutedInk
                 textSize = 44f
                 this.typeface = typeface
             }
-            drawCenteredText(canvas, data.timeLabel, labelPaint, 820, 540f, 948f, maxLines = 1)
+            buildStaticLayout(label, labelPaint, 820, maxLines = 1)
+        }
+        val noteLayout = data.note?.takeIf { it.isNotBlank() }?.let { note ->
+            val notePaint = TextPaint(datePaint).apply { textSize = 36f }
+            buildStaticLayout(note, notePaint, 760, maxLines = 2)
         }
 
-        data.note?.let { note ->
-            datePaint.textSize = 36f
-            drawCenteredText(canvas, note, datePaint, 760, 540f, 1032f, maxLines = 2)
+        val fixedTextHeight = titleLayout.height +
+            timeLayout.height +
+            (timeLabelLayout?.height ?: 0) +
+            (noteLayout?.height ?: 0)
+        val contentCeiling = 1140f
+        val availableHeight = (contentCeiling - topDividerY).coerceAtLeast(fixedTextHeight.toFloat() + 60f)
+        val defaultGaps = 64f + 56f + 40f +
+            (if (timeLabelLayout != null) 20f else 0f) +
+            (if (noteLayout != null) 34f else 0f)
+        val maxGapBudget = (availableHeight - fixedTextHeight).coerceAtLeast(40f)
+        val gapScale = (maxGapBudget / defaultGaps).coerceIn(0.45f, 1.35f)
+
+        val titleTop = maxOf(topDividerY + 48f * gapScale, if (titleLayout.lineCount <= 2) 399f else topDividerY + 36f * gapScale)
+        drawStaticLayout(canvas, titleLayout, 540f, titleTop)
+
+        val midDividerY = maxOf(686f, titleTop + titleLayout.height + 44f * gapScale)
+            .coerceAtMost(contentCeiling - (timeLayout.height + (timeLabelLayout?.height ?: 0) + (noteLayout?.height ?: 0) + 64f))
+        canvas.drawLine(280f, midDividerY, 800f, midDividerY, dividerPaint)
+
+        val timeTop = midDividerY + 36f * gapScale
+        drawStaticLayout(canvas, timeLayout, 540f, timeTop)
+        var lowerY = timeTop + timeLayout.height
+
+        timeLabelLayout?.let { labelLayout ->
+            val labelTop = lowerY + 18f * gapScale
+            drawStaticLayout(canvas, labelLayout, 540f, labelTop)
+            lowerY = labelTop + labelLayout.height
         }
+
+        noteLayout?.let { nLayout ->
+            val noteTop = (lowerY + 34f * gapScale).coerceAtMost(contentCeiling - nLayout.height)
+            drawStaticLayout(canvas, nLayout, 540f, noteTop)
+        }
+
         val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mutedInk
             textSize = 38f
@@ -131,36 +184,46 @@ class EventShareImageRenderer {
     }
 
     private fun drawPaperTexture(canvas: Canvas, ink: Int) {
-        val random = java.util.Random(434L)
-        val fibers = FloatArray(16_000) { index ->
-            if (index % 2 == 0) 76f + random.nextFloat() * 928f
-            else 76f + random.nextFloat() * 1198f
-        }
-        canvas.drawPoints(fibers, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        canvas.drawPoints(PAPER_TEXTURE_POINTS, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = withAlpha(ink, 14)
             strokeWidth = 2f
             strokeCap = Paint.Cap.ROUND
         })
     }
 
-    private fun drawCenteredText(
-        canvas: Canvas,
+    private fun buildStaticLayout(
         text: String,
         paint: TextPaint,
         width: Int,
-        centerX: Float,
-        topY: Float,
         maxLines: Int
-    ) {
-        val layout = StaticLayout.Builder
+    ): StaticLayout {
+        return StaticLayout.Builder
             .obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setEllipsize(TextUtils.TruncateAt.END)
             .setMaxLines(maxLines)
             .setLineSpacing(0f, 1f)
             .build()
-        canvas.withTranslation(centerX - width / 2f, topY) {
+    }
+
+    private fun drawStaticLayout(
+        canvas: Canvas,
+        layout: StaticLayout,
+        centerX: Float,
+        topY: Float
+    ) {
+        canvas.withTranslation(centerX - layout.width / 2f, topY) {
             layout.draw(this)
+        }
+    }
+
+    private companion object {
+        private val PAPER_TEXTURE_POINTS: FloatArray by lazy {
+            val random = java.util.Random(434L)
+            FloatArray(16_000) { index ->
+                if (index % 2 == 0) 76f + random.nextFloat() * 928f
+                else 76f + random.nextFloat() * 1198f
+            }
         }
     }
 

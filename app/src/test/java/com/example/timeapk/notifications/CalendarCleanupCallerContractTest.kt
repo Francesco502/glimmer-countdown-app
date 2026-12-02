@@ -103,6 +103,9 @@ class CalendarCleanupCallerContractTest {
     }
 
     private fun source(relativePath: String): String {
+        if (relativePath == "ui/settings/SettingsSubScreens.kt") {
+            return com.example.timeapk.SettingsSourceFiles.combined()
+        }
         val direct = File("src/main/java/com/example/timeapk/$relativePath")
         return (if (direct.exists()) direct else File("app/${direct.path}")).readText()
     }

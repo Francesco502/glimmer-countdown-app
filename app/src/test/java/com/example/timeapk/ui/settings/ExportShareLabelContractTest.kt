@@ -7,7 +7,7 @@ import java.io.File
 class ExportShareLabelContractTest {
     @Test
     fun shareActionsDescribeSharedTextWhileFileActionsKeepSaveLabels() {
-        val settings = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsSubScreens.kt")
+        val settings = com.example.timeapk.SettingsSourceFiles.combined()
         val dataSettings = settings.substringAfter("fun DataSettingsContent(")
             .substringBefore("@Composable\nfun AboutSettingsContent")
         val baseStrings = readProjectFile("app/src/main/res/values/strings.xml")
@@ -27,10 +27,14 @@ class ExportShareLabelContractTest {
         val csvFile = dataSettings.substringAfter("label = stringResource(R.string.export_csv_file)")
             .substringBefore("HorizontalDivider")
 
+        assertTrue(dataSettings.contains("Intent(Intent.ACTION_SEND)"))
+        assertTrue(dataSettings.contains("type = \"text/plain\""))
+        assertTrue(dataSettings.contains("putExtra(Intent.EXTRA_TEXT"))
+        assertTrue(dataSettings.contains("FileProvider.getUriForFile("))
+        assertTrue(dataSettings.contains("ClipData.newUri("))
+
         listOf(jsonShare, csvShare).forEach { shareAction ->
-            assertTrue(shareAction.contains("Intent(Intent.ACTION_SEND)"))
-            assertTrue(shareAction.contains("type = \"text/plain\""))
-            assertTrue(shareAction.contains("putExtra(Intent.EXTRA_TEXT"))
+            assertTrue(shareAction.contains("shareTextOrFileExport("))
         }
         assertTrue(jsonShare.contains("toJsonString(app.categoryRepository.getAllSnapshot())"))
         assertTrue(csvShare.contains("toCsvString()"))

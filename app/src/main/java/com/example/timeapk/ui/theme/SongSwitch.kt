@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 private val TrackWidth = 40.dp
@@ -66,7 +67,7 @@ fun SongSwitchVisual(checked: Boolean, modifier: Modifier = Modifier, enabled: B
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
+                .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                 .size(ThumbSize)
                 .background(thumbColor, RoundedCornerShape(3.dp))
         )

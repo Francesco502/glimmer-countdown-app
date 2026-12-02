@@ -83,7 +83,7 @@ internal object ExactReminderPreferenceMirror {
         val current = milestoneAlarmEventIds(context)
         val next = if (armed) current + eventId else current - eventId
         if (next == current) return
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) {
             putStringSet(KEY_MILESTONE_ALARM_IDS, next.map(Int::toString).toSet())
         }
     }
@@ -130,6 +130,10 @@ internal object ExactReminderAlarms {
             true
         } catch (security: SecurityException) {
             Log.w(TAG, "Exact alarm denied for eventId=$eventId; falling back to WorkManager", security)
+            pending.cancel()
+            false
+        } catch (limitReached: IllegalStateException) {
+            Log.w(TAG, "Exact alarm rejected by system limit for eventId=$eventId; falling back to WorkManager", limitReached)
             pending.cancel()
             false
         }

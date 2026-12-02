@@ -7,13 +7,14 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.example.timeapk.LocaleUtils
 import com.example.timeapk.MainActivity
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.Event
 import com.example.timeapk.data.resolvedRemindLeadDays
-import com.example.timeapk.permissions.canPostAppNotifications
 import com.example.timeapk.permissions.canPostEventReminderNotifications
+import com.example.timeapk.permissions.canPostMilestoneNotifications
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -34,12 +35,14 @@ internal object ReminderNotificationDelivery {
     const val GROUP_SUMMARY_NOTIFICATION_ID = 999
     const val EXTRA_OPEN_EVENT_ID = "open_event_id"
     private const val SEAL_COLOR = 0xFFAF4E31.toInt()
+    private const val CLOCK_JITTER_TOLERANCE_MILLIS = 120_000L
 
-    /** Creates both channels up front so they are visible and pre-configurable in system settings. */
+    /** Creates or refreshes both channels so names stay aligned with the active app language. */
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        ensureChannel(nm, EVENT_CHANNEL_ID, context.getString(R.string.notification_channel_name))
-        ensureChannel(nm, MILESTONE_CHANNEL_ID, context.getString(R.string.milestone_notification_channel_name))
+        val localized = LocaleUtils.localizedContext(context)
+        ensureChannel(nm, EVENT_CHANNEL_ID, localized.getString(R.string.notification_channel_name))
+        ensureChannel(nm, MILESTONE_CHANNEL_ID, localized.getString(R.string.milestone_notification_channel_name))
     }
 
     fun templates(context: Context): ReminderNotificationTemplates {
@@ -73,7 +76,8 @@ internal object ReminderNotificationDelivery {
         val decision = decide(context, eventId, fallbackTitle) { it.remindEnabled }
         if (decision !is ReminderDeliveryDecision.Deliver) return false
 
-        val templates = templates(context)
+        val localized = LocaleUtils.localizedContext(context)
+        val templates = templates(localized)
         val referenceDate = referenceDate(triggerAtMillis)
         val occurrenceDate = referenceDate.plusDays(workDaysLeft.toLong())
         decision.event?.let { event ->
@@ -83,9 +87,9 @@ internal object ReminderNotificationDelivery {
         }
         val text = ReminderNotificationTextPolicy.countdownText(templates, workDaysLeft, occurrenceDate)
         post(
-            context = context,
+            context = localized,
             channelId = EVENT_CHANNEL_ID,
-            channelName = context.getString(R.string.notification_channel_name),
+            channelName = localized.getString(R.string.notification_channel_name),
             notificationId = EVENT_NOTIFICATION_ID_BASE + eventId,
             eventId = eventId,
             content = ReminderNotificationTextPolicy.content(decision.title, text, decision.note)
@@ -102,24 +106,25 @@ internal object ReminderNotificationDelivery {
         milestoneYears: Int?,
         daysLeft: Int
     ): Boolean {
-        if (!context.canPostAppNotifications()) return false
+        if (!context.canPostMilestoneNotifications()) return false
         val milestoneEnabled = (context.applicationContext as? TimeApplication)
             ?.userPrefs?.milestoneRemindEnabledFlow?.first() ?: true
         if (!milestoneEnabled) return false
         val decision = decide(context, eventId, fallbackTitle) { true }
         if (decision !is ReminderDeliveryDecision.Deliver) return false
 
+        val localized = LocaleUtils.localizedContext(context)
         val text = ReminderNotificationTextPolicy.milestoneText(
-            templates = templates(context),
+            templates = templates(localized),
             daysLeft = daysLeft,
             milestoneDays = milestoneDays,
             milestoneYears = milestoneYears,
             label = milestoneLabel
         )
         post(
-            context = context,
+            context = localized,
             channelId = MILESTONE_CHANNEL_ID,
-            channelName = context.getString(R.string.milestone_notification_channel_name),
+            channelName = localized.getString(R.string.milestone_notification_channel_name),
             notificationId = MILESTONE_NOTIFICATION_ID_BASE + eventId,
             eventId = eventId,
             content = ReminderNotificationTextPolicy.content(decision.title, text, decision.note)
@@ -152,8 +157,8 @@ internal object ReminderNotificationDelivery {
     private fun referenceDate(triggerAtMillis: Long): LocalDate {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        // Prefer the scheduled date so a run delayed past midnight still describes the intended day.
-        val millis = if (triggerAtMillis in 1..now) triggerAtMillis else now
+        // Prefer the scheduled date so a run delayed past midnight (or fired slightly early) describes the intended day.
+        val millis = if (triggerAtMillis in 1..(now + CLOCK_JITTER_TOLERANCE_MILLIS)) triggerAtMillis else now
         return Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
     }
 
@@ -197,7 +202,7 @@ internal object ReminderNotificationDelivery {
             context,
             GROUP_SUMMARY_NOTIFICATION_ID,
             Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -223,7 +228,7 @@ internal object ReminderNotificationDelivery {
 
     private fun openEventPendingIntent(context: Context, eventId: Int, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_OPEN_EVENT_ID, eventId)
         }
         return PendingIntent.getActivity(
@@ -235,10 +240,8 @@ internal object ReminderNotificationDelivery {
     }
 
     private fun ensureChannel(nm: NotificationManager, channelId: String, channelName: String) {
-        if (nm.getNotificationChannel(channelId) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT)
-            )
-        }
+        nm.createNotificationChannel(
+            NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT)
+        )
     }
 }

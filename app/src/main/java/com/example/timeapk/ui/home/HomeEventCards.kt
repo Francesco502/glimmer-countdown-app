@@ -106,11 +106,12 @@ private fun resolveHomeTimeText(
     val isRepeating = eventState.event.repeatType != REPEAT_NONE
     val isToday = eventState.daysRemaining == 0L && !eventState.isPast
     val todayLabel = stringResource(R.string.home_today_seal)
+    val daysUntilLabel = stringResource(R.string.days_until_label)
     val targetLocalDate = remember(eventState.event.date) { eventDateToLocalDate(eventState.event.date) }
     fun daysUnit(days: Long) = days.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
     fun todayTime(): HomeTimeText {
         val until = getUntilLabel(context, eventState, onOccurrence = true)
-        return HomeTimeText(todayLabel, "", until.takeUnless { it == context.getString(R.string.days_until_label) }.orEmpty(), isToday = true)
+        return HomeTimeText(todayLabel, "", until.takeUnless { it == daysUntilLabel }.orEmpty(), isToday = true)
     }
     return when (mode) {
         DisplayModes.PAST_DAYS -> {
@@ -196,7 +197,7 @@ private fun PinnedMark(modifier: Modifier = Modifier) {
 
 @Composable
 private fun EventThumbnail(imagePath: String?, size: Int, modifier: Modifier = Modifier) {
-    val sizePx = with(LocalDensity.current) { size.dp.roundToPx() * 2 }
+    val sizePx = with(LocalDensity.current) { size.dp.roundToPx().coerceAtLeast(1) }
     val image = rememberEventImage(imagePath, sizePx) ?: return
     val shape = RoundedCornerShape(SongDesignTokens.RadiusXs.dp)
     Image(
@@ -402,7 +403,7 @@ internal fun NearestEventBanner(
         borderColor = colors.onSurface.copy(alpha = SongDesignTokens.RuleAlpha)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val image = rememberEventImage(eventState.event.imagePath, 900)
+            val image = rememberEventImage(eventState.event.imagePath, 600)
             if (image != null) {
                 Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 Box(
@@ -458,13 +459,13 @@ fun EventCard(
     onToggleDateDeltaDisplayMode: () -> Unit,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     showHours: Boolean = true,
     showMilestone: Boolean = true,
     showDetail: Boolean = true,
     isDragging: Boolean = false,
     pinned: Boolean = false,
-    selected: Boolean = false,
-    modifier: Modifier = Modifier
+    selected: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val paper = colors.surface
@@ -476,7 +477,7 @@ fun EventCard(
         label = "cardScale"
     )
     val titleMaxLines = homeCardTitleMaxLines(LocalDensity.current.fontScale)
-    val mode = eventDisplayMode(eventState, dateDeltaDisplayMode, showMilestone)
+    val mode = eventDisplayMode(eventState, dateDeltaDisplayMode, showMilestone, today)
     val time = resolveHomeTimeText(eventState, today, mode, showHours)
     val category = eventState.event.category
     val categoryText = categoryLabel(category)
@@ -587,9 +588,10 @@ fun EventCard(
 private fun eventDisplayMode(
     eventState: EventUiState,
     displayMode: Int,
-    showMilestone: Boolean
+    showMilestone: Boolean,
+    today: LocalDate = LocalDate.now()
 ): Int {
-    val available = getAvailableDisplayModes(eventState, showMilestone)
+    val available = getAvailableDisplayModes(eventState, showMilestone, today)
     return displayMode.takeIf { it in available } ?: available.first()
 }
 
@@ -707,15 +709,17 @@ internal fun EventListItem(
     onToggleDateDeltaDisplayMode: (() -> Unit)?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     showHours: Boolean = true,
     showMilestone: Boolean = true,
     isDragging: Boolean = false,
     pinned: Boolean = false,
-    selected: Boolean = false,
-    modifier: Modifier = Modifier
+    selected: Boolean = false
 ) {
-    val date = eventState.nextOccurrenceDate
-    val mode = eventDisplayMode(eventState, dateDeltaDisplayMode, showMilestone)
+    val mode = eventDisplayMode(eventState, dateDeltaDisplayMode, showMilestone, today)
+    val date = if (mode == DisplayModes.PAST_DAYS || mode == DisplayModes.PAST_YMD) {
+        eventDateToLocalDate(eventState.event.date)
+    } else eventState.nextOccurrenceDate
     EventLedgerRow(
         eventState = eventState,
         date = date,
@@ -761,11 +765,11 @@ private fun EventLedgerRow(
     time: HomeTimeText,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     onToggleTime: (() -> Unit)? = null,
     isDragging: Boolean = false,
     pinned: Boolean = false,
-    selected: Boolean = false,
-    modifier: Modifier = Modifier
+    selected: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]

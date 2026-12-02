@@ -574,6 +574,43 @@ class ScheduleSyncManagerTest {
         assertEquals(0, plan.single().daysLeft)
     }
 
+    @Test
+    fun calendarEventTiming_usesDurationAndClearsDtEndForRRuleEvents() {
+        val recurring = resolveCalendarEventTiming(triggerAtMillis = 1_700_000_000_000L, rrule = "FREQ=YEARLY;INTERVAL=1")
+        assertEquals(null, recurring.dtEndMillis)
+        assertEquals("PT1H", recurring.duration)
+        assertEquals("FREQ=YEARLY;INTERVAL=1", recurring.rrule)
+
+        val single = resolveCalendarEventTiming(triggerAtMillis = 1_700_000_000_000L, rrule = null)
+        assertEquals(1_700_000_000_000L + 3_600_000L, single.dtEndMillis)
+        assertEquals(null, single.duration)
+        assertEquals(null, single.rrule)
+    }
+
+    @Test
+    fun buildMarkedDescription_neverAppendsNullForBlankNotes() {
+        assertEquals(
+            "[TimeAPK][Reminder]:1:v2:occ=42:days=0:rr=0",
+            ScheduleSyncManager.buildMarkedDescriptionForTest("[TimeAPK][Reminder]:1:v2:occ=42:days=0:rr=0", "")
+        )
+        assertEquals(
+            "[TimeAPK][Reminder]:1:v2:occ=42:days=0:rr=0",
+            ScheduleSyncManager.buildMarkedDescriptionForTest("[TimeAPK][Reminder]:1:v2:occ=42:days=0:rr=0", "   ")
+        )
+        assertEquals(
+            "[TimeAPK][Reminder]:1:v2:occ=42:days=0:rr=0\nBring flowers",
+            ScheduleSyncManager.buildMarkedDescriptionForTest("[TimeAPK][Reminder]:1:v2:occ=42:days=0:rr=0", "Bring flowers")
+        )
+    }
+
+    @Test
+    fun isNoWritableCalendarError_matchesMergedOrPrefixedMessages() {
+        assertTrue(ScheduleSyncManager.isNoWritableCalendarError(ScheduleSyncManager.ERROR_NO_WRITABLE_CALENDAR))
+        assertTrue(ScheduleSyncManager.isNoWritableCalendarError("[Milestone] No writable calendar"))
+        assertTrue(ScheduleSyncManager.isNoWritableCalendarError("primary error; No writable calendar"))
+        assertFalse(ScheduleSyncManager.isNoWritableCalendarError("Calendar permission denied"))
+    }
+
     private fun populatedCleanupGateway(): FakeCalendarCleanupGateway {
         return FakeCalendarCleanupGateway(
             descriptions = listOf(

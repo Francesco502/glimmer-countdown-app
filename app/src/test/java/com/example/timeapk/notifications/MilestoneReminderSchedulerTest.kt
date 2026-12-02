@@ -99,6 +99,50 @@ class MilestoneReminderSchedulerTest {
     }
 
     @Test
+    fun computeNextMilestoneReminderPlan_preservesWallClockTimeAcrossDstTransitions() {
+        val zone = ZoneId.of("America/New_York")
+        // Spring forward on 2026-03-08 (clocks skip 02:00->03:00): 7-day milestone for 2026-03-01 is 2026-03-08 at 09:00 local.
+        val springBase = LocalDate.of(2026, 3, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val springEvent = Event(id = 201, title = "DST Spring", date = springBase, category = CATEGORY_OTHER)
+        val springNow = LocalDate.of(2026, 3, 2).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val springPlan = computeNextMilestoneReminderPlan(
+            event = springEvent,
+            milestones = listOf(7L),
+            remindDaysAhead = 0,
+            remindMinuteOfDay = 9 * 60,
+            smartMilestonesEnabled = false,
+            today = LocalDate.of(2026, 3, 2),
+            nowMillis = springNow,
+            zoneId = zone
+        )
+        assertNotNull(springPlan)
+        assertEquals(
+            "2026-03-08T09:00-04:00[America/New_York]",
+            java.time.Instant.ofEpochMilli(springPlan!!.remindAtMillis).atZone(zone).toString()
+        )
+
+        // Fall back on 2026-11-01 (clocks repeat 01:00->02:00): 7-day milestone for 2026-10-25 is 2026-11-01 at 09:00 local.
+        val fallBase = LocalDate.of(2026, 10, 25).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val fallEvent = Event(id = 202, title = "DST Fall", date = fallBase, category = CATEGORY_OTHER)
+        val fallNow = LocalDate.of(2026, 10, 26).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val fallPlan = computeNextMilestoneReminderPlan(
+            event = fallEvent,
+            milestones = listOf(7L),
+            remindDaysAhead = 0,
+            remindMinuteOfDay = 9 * 60,
+            smartMilestonesEnabled = false,
+            today = LocalDate.of(2026, 10, 26),
+            nowMillis = fallNow,
+            zoneId = zone
+        )
+        assertNotNull(fallPlan)
+        assertEquals(
+            "2026-11-01T09:00-05:00[America/New_York]",
+            java.time.Instant.ofEpochMilli(fallPlan!!.remindAtMillis).atZone(zone).toString()
+        )
+    }
+
+    @Test
     fun durableMilestoneInsertion_premarksBeforeProviderAttempt() = runBlocking {
         val calls = mutableListOf<String>()
 

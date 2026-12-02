@@ -74,6 +74,7 @@ object ShareImageStore {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = MIME_TYPE_PNG
             putExtra(Intent.EXTRA_STREAM, imageUri)
+            clipData = android.content.ClipData.newUri(context.contentResolver, chooserTitle, imageUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(sendIntent, chooserTitle))
@@ -133,10 +134,8 @@ object ShareImageStore {
         bitmap: Bitmap,
         displayName: String
     ): Uri? {
-        val picturesDir = File(
-            context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
-            "TimeAPK"
-        ).apply { mkdirs() }
+        val externalPictures = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: return null
+        val picturesDir = File(externalPictures, "TimeAPK").apply { mkdirs() }
         val imageFile = File(picturesDir, displayName)
         val pendingFile = File.createTempFile(displayName.removeSuffix(".png") + "-", ".png", picturesDir)
         return try {

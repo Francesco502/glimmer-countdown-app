@@ -406,12 +406,12 @@ fun CustomColorRow(
     label: String,
     currentHex: String?,
     defaultColor: Color,
-    showBorder: Boolean = false,
     onPick: () -> Unit,
     onReset: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showBorder: Boolean = false
 ) {
-    val currentColor = remember(currentHex) {
+    val currentColor = remember(currentHex, defaultColor) {
         normalizeOpaqueThemeHex(currentHex)?.let { Color(it.toColorInt()) }
             ?: defaultColor
     }

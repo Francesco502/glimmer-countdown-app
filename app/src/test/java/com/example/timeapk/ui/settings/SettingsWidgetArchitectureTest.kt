@@ -17,7 +17,7 @@ class SettingsWidgetArchitectureTest {
 
     @Test
     fun appearanceSettingsDoNotOwnWidgetConfigurationUi() {
-        val subScreens = mainSource("ui/settings/SettingsSubScreens.kt").readText(Charsets.UTF_8)
+        val subScreens = com.example.timeapk.SettingsSourceFiles.combined()
         val appearanceBody = subScreens
             .substringAfter("fun AppearanceSettingsContent")
             .substringBefore("@Composable\nprivate fun FontPresetPickerDialog")

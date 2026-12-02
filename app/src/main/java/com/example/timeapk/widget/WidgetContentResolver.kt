@@ -10,6 +10,7 @@ import com.example.timeapk.data.REPEAT_YEARLY
 import com.example.timeapk.ui.home.EventUiState
 import com.example.timeapk.ui.home.SortType
 import com.example.timeapk.ui.home.applyHomeSort
+import com.example.timeapk.ui.home.getMilestoneLabel
 import com.example.timeapk.ui.home.toEventUiState
 import com.example.timeapk.ui.utils.DisplayModes
 import com.example.timeapk.ui.utils.eventDateToLocalDate
@@ -221,6 +222,16 @@ internal object WidgetContentResolver {
         )
     }
 
+    internal fun shouldUseTodayBadge(state: EventUiState, mode: Int, isToday: Boolean): Boolean {
+        if (!isToday) return false
+        return when (mode) {
+            DisplayModes.PAST_DAYS,
+            DisplayModes.PAST_YMD -> state.daysElapsed == 0L && state.daysPassed == 0L
+            DisplayModes.MILESTONE -> (state.nextMilestoneDays ?: 0L) == 0L
+            else -> true
+        }
+    }
+
     private fun buildShortValueText(
         context: Context,
         state: EventUiState,
@@ -228,7 +239,7 @@ internal object WidgetContentResolver {
         isRepeating: Boolean,
         isToday: Boolean
     ): String {
-        if (isToday) return context.getString(
+        if (shouldUseTodayBadge(state, mode, isToday)) return context.getString(
             if (state.event.category == CATEGORY_BIRTHDAY) R.string.widget_birthday_today else R.string.widget_today_compact
         )
         val isPastMode = mode == DisplayModes.PAST_DAYS || mode == DisplayModes.PAST_YMD
@@ -254,7 +265,7 @@ internal object WidgetContentResolver {
         isRepeating: Boolean,
         isToday: Boolean
     ): String {
-        if (isToday) return context.getString(
+        if (shouldUseTodayBadge(state, mode, isToday)) return context.getString(
             if (state.event.category == CATEGORY_BIRTHDAY) R.string.widget_birthday_today else R.string.widget_today_compact
         )
         val locale = context.resources.configuration.locales[0]
@@ -301,7 +312,7 @@ internal object WidgetContentResolver {
         isRepeating: Boolean,
         isToday: Boolean
     ): String {
-        if (isToday) return context.getString(
+        if (shouldUseTodayBadge(state, mode, isToday)) return context.getString(
             if (state.event.category == CATEGORY_BIRTHDAY) R.string.widget_birthday_today else R.string.days_today_label
         )
         val locale = context.resources.configuration.locales[0]
@@ -333,9 +344,17 @@ internal object WidgetContentResolver {
                         R.plurals.widget_birthday_until_days, days.toDisplayInt(), formatDays(days, locale)
                     )
                 } else {
-                    context.resources.getQuantityString(
+                    val daysText = context.resources.getQuantityString(
                         R.plurals.notification_days_left, days.toDisplayInt(), days.toDisplayInt()
                     )
+                    val milestoneName = if (mode == DisplayModes.MILESTONE) {
+                        state.nextMilestoneValue?.let {
+                            getMilestoneLabel(context, it, state.nextMilestoneReason, state.nextMilestoneYears)
+                        }
+                    } else {
+                        null
+                    }
+                    if (milestoneName != null) "$milestoneName · $daysText" else daysText
                 }
             }
             DisplayModes.UNTIL_YMD -> {

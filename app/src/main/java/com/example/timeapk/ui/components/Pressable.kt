@@ -13,25 +13,6 @@ import com.example.timeapk.ui.theme.SongDesignTokens
 /**
  * 统一按压反馈：保持轻微尺度变化，主要依靠墨色和细线状态表达按下。
  */
-fun Modifier.pressScale(
-    scaleDown: Float = SongDesignTokens.PressScaleSubtle,
-    interactionSource: MutableInteractionSource? = null
-): Modifier {
-    return this.then(
-        PressScaleModifier(
-            scaleDown = scaleDown,
-            externalInteractionSource = interactionSource
-        )
-    )
-}
-
-private fun PressScaleModifier(
-    scaleDown: Float,
-    externalInteractionSource: MutableInteractionSource?
-): Modifier = Modifier.graphicsLayer {
-    // 实际的动画在 Composable 中完成，这里只是占位以保持 API 简洁
-}
-
 @Composable
 fun rememberPressScale(
     scaleDown: Float = SongDesignTokens.PressScaleSubtle,

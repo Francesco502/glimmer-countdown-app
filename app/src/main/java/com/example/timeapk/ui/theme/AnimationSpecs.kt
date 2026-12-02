@@ -6,11 +6,9 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 
-@Immutable
 object AnimationSpecs {
     const val DurationMicroMs = SongDesignTokens.MotionFastMs
     const val DurationSmallMs = SongDesignTokens.MotionNormalMs

@@ -7,6 +7,7 @@ import com.example.timeapk.data.AppDatabase
 import com.example.timeapk.data.CategoryRepository
 import com.example.timeapk.data.EventRepository
 import com.example.timeapk.data.UserPreferencesRepository
+import com.example.timeapk.notifications.ExactReminderPreferenceMirror
 import com.example.timeapk.notifications.ReminderNotificationDelivery
 import com.example.timeapk.notifications.RescheduleAllWorker
 import com.example.timeapk.update.UpdateChecker
@@ -15,10 +16,14 @@ import com.example.timeapk.update.UpdateCheckerFactory
 import com.example.timeapk.update.UpdateDownloadState
 import com.example.timeapk.update.UpdateInstallOutcome
 import com.example.timeapk.update.UpdateInstaller
+import com.example.timeapk.widget.CountdownAppWidgetProvider
+import com.example.timeapk.widget.SingleEventWidgetProvider
+import com.example.timeapk.widget.WidgetConfigRepository
 import com.example.timeapk.widget.WidgetUpdater
 import com.example.timeapk.ui.common.EventImageStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -27,10 +32,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TimeApplication : Application() {
     private var lastUiModeNight: Int = -1
     private var lastFontScale: Float = 1f
+    private var lastLocaleTag: String = ""
     private var lastThemeMode: Int? = null
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -39,23 +46,33 @@ class TimeApplication : Application() {
     val categoryRepository by lazy { CategoryRepository(database.categoryDao()) }
     val userPrefs by lazy { UserPreferencesRepository(this) }
     internal val backupImportInProgress = MutableStateFlow(false)
+    internal val backupImportProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    internal val backupExportInProgress = MutableStateFlow(false)
     val updateChecker: UpdateChecker by lazy { UpdateCheckerFactory.create() }
     private val _availableUpdate = MutableStateFlow<CheckUpdateResult?>(null)
     internal val availableUpdate = _availableUpdate.asStateFlow()
     private val _requestedUpdate = MutableStateFlow<CheckUpdateResult?>(null)
     internal val requestedUpdate = _requestedUpdate.asStateFlow()
+    private val startupUpdateCheckInFlight = AtomicBoolean(false)
 
     internal fun checkForStartupUpdate() {
         if (!BuildConfig.DIRECT_APK_UPDATES_ENABLED) return
+        if (!startupUpdateCheckInFlight.compareAndSet(false, true)) return
         appScope.launch(Dispatchers.IO) {
             try {
-                if (!userPrefs.claimAutomaticUpdateCheck(System.currentTimeMillis())) return@launch
+                val now = System.currentTimeMillis()
+                if (!userPrefs.canRunAutomaticUpdateCheck(now)) return@launch
                 val result = updateChecker.checkUpdate()
-                if (!result.checkFailed) rememberAvailableUpdate(result)
+                if (!result.checkFailed) {
+                    userPrefs.recordAutomaticUpdateCheck(System.currentTimeMillis())
+                    rememberAvailableUpdate(result)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Startup checks are opportunistic. Manual checks report failures in Settings.
+            } finally {
+                startupUpdateCheckInFlight.set(false)
             }
         }
     }
@@ -90,6 +107,7 @@ class TimeApplication : Application() {
 
     private val _updateDownloadState = MutableStateFlow(UpdateDownloadState())
     val updateDownloadState: StateFlow<UpdateDownloadState> = _updateDownloadState.asStateFlow()
+    private var updateDownloadJob: Job? = null
     @Volatile
     private var pendingUpdateInstall = false
 
@@ -97,19 +115,32 @@ class TimeApplication : Application() {
     fun startUpdateDownload(downloadUrl: String, expectedSha256: String?) {
         if (_updateDownloadState.value.downloading) return
         _updateDownloadState.value = UpdateDownloadState(downloading = true)
-        appScope.launch {
-            val outcome = UpdateInstaller.downloadAndInstall(
-                context = this@TimeApplication,
-                downloadUrl = downloadUrl,
-                expectedSha256 = expectedSha256
-            ) { progress ->
-                _updateDownloadState.value = _updateDownloadState.value.copy(progress = progress)
+        updateDownloadJob = appScope.launch {
+            try {
+                val outcome = UpdateInstaller.downloadAndInstall(
+                    context = this@TimeApplication,
+                    downloadUrl = downloadUrl,
+                    expectedSha256 = expectedSha256
+                ) { progress ->
+                    _updateDownloadState.value = _updateDownloadState.value.copy(progress = progress)
+                }
+                if (outcome == UpdateInstallOutcome.NEEDS_FOREGROUND) {
+                    pendingUpdateInstall = true
+                }
+                _updateDownloadState.value = UpdateDownloadState(outcome = outcome)
+            } catch (cancelled: CancellationException) {
+                _updateDownloadState.value = UpdateDownloadState()
+                throw cancelled
+            } finally {
+                updateDownloadJob = null
             }
-            if (outcome == UpdateInstallOutcome.NEEDS_FOREGROUND) {
-                pendingUpdateInstall = true
-            }
-            _updateDownloadState.value = UpdateDownloadState(outcome = outcome)
         }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel(CancellationException("User cancelled update download"))
+        updateDownloadJob = null
+        _updateDownloadState.value = UpdateDownloadState()
     }
 
     /** Called from Activity.onResume: installs a verified APK that finished downloading in background. */
@@ -117,6 +148,7 @@ class TimeApplication : Application() {
         if (!pendingUpdateInstall) return
         if (UpdateInstaller.installDownloadedApk(context)) {
             pendingUpdateInstall = false
+            clearUpdateOutcome()
         }
     }
 
@@ -145,6 +177,7 @@ class TimeApplication : Application() {
         super.onCreate()
         lastUiModeNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         lastFontScale = resources.configuration.fontScale
+        lastLocaleTag = resources.configuration.locales.toLanguageTags()
         ReminderNotificationDelivery.ensureChannels(this)
         LocaleUtils.syncMirrorFromSystem(this)
         appScope.launch {
@@ -152,17 +185,28 @@ class TimeApplication : Application() {
             if (systemMode != null && userPrefs.languageModeFlow.first() != systemMode) {
                 userPrefs.setLanguageMode(systemMode)
             }
+            val exactEnabled = userPrefs.exactRemindersEnabledFlow.first()
+            if (ExactReminderPreferenceMirror.isEnabled(this@TimeApplication) != exactEnabled) {
+                ExactReminderPreferenceMirror.setEnabled(this@TimeApplication, exactEnabled)
+                com.example.timeapk.widget.WidgetDateBoundaryScheduler.scheduleOrCancel(this@TimeApplication)
+                RescheduleAllWorker.enqueue(this@TimeApplication, "manual_exact_reminder_mirror_sync")
+            }
         }
         // Throttled: a reschedule already completed in the last 15 minutes is not repeated.
         RescheduleAllWorker.enqueueColdStartIfStale(this)
         appScope.launch { AppShortcutManager.observePinnedEvents(this@TimeApplication) }
-        observeThemeModeChanges()
-        // Finish owners from the previous process before any Activity can register a new undo.
-        EventImageStore.releasePreviousUndoReferences(this)
         appScope.launch(Dispatchers.IO) {
-            // Wait for database availability instead of unconditional delay.
-            // ... (I need to check for a better way to check database initialization)
-            // For now, reducing to 1 second as the DB query already has a retry loop.
+            UpdateInstaller.cleanupStaleUpdates(this@TimeApplication)
+            runCatching {
+                val activeListIds = CountdownAppWidgetProvider.getAppWidgetIds(this@TimeApplication).toSet()
+                val activeSingleIds = SingleEventWidgetProvider.getAppWidgetIds(this@TimeApplication).toSet()
+                WidgetConfigRepository(this@TimeApplication).pruneOrphanedWidgets(activeListIds, activeSingleIds)
+            }
+        }
+        observeThemeModeChanges()
+        appScope.launch(Dispatchers.IO) {
+            // Finish owners from the previous process before any Activity can register a new undo.
+            EventImageStore.releasePreviousUndoReferences(this@TimeApplication)
             kotlinx.coroutines.delay(1000)
             try {
                 EventImageStore.cleanupRegisteredImages(this@TimeApplication) {
@@ -188,11 +232,21 @@ class TimeApplication : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val current = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if ((lastUiModeNight != current && lastUiModeNight != -1) || lastFontScale != newConfig.fontScale) {
+        val localeTag = newConfig.locales.toLanguageTags()
+        val localeChanged = localeTag != lastLocaleTag && lastLocaleTag.isNotEmpty()
+        if (localeChanged) {
+            LocaleUtils.syncMirrorFromSystem(this)
+            ReminderNotificationDelivery.ensureChannels(this)
+        }
+        if ((lastUiModeNight != current && lastUiModeNight != -1) ||
+            lastFontScale != newConfig.fontScale ||
+            localeChanged
+        ) {
             refreshWidgetsOnThemeChange()
         }
         lastUiModeNight = current
         lastFontScale = newConfig.fontScale
+        lastLocaleTag = localeTag
     }
 
     /** 系统深浅模式切换时刷新小组件，使桌面小组件跟随系统主题 */

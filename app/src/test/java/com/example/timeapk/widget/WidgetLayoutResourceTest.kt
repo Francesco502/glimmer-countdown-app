@@ -13,14 +13,37 @@ class WidgetLayoutResourceTest {
     fun widgetEmptyState_isCenteredWithinWidgetCanvas() {
         val defaultLayout = readLayoutText("layout/widget_countdown.xml")
         val v31Layout = readLayoutText("layout-v31/widget_countdown.xml")
+        val sharedContent = readLayoutText("layout/widget_countdown_content.xml")
 
         listOf(defaultLayout, v31Layout).forEach { layout ->
-            val emptyBlock = layout.substringAfter("android:id=\"@+id/widget_empty\"")
-                .substringBefore("</TextView>")
+            assertTrue(layout.contains("<include layout=\"@layout/widget_countdown_content\""))
+        }
+        assertTrue(v31Layout.contains("android:clipToOutline=\"true\""))
+        val emptyBlock = sharedContent.substringAfter("android:id=\"@+id/widget_empty\"")
+            .substringBefore("</TextView>")
+        assertTrue(emptyBlock.contains("android:layout_height=\"match_parent\""))
+        assertTrue(emptyBlock.contains("android:gravity=\"center\""))
+        assertFalse(emptyBlock.contains("android:layout_marginTop=\"8dp\""))
+    }
 
-            assertTrue(emptyBlock.contains("android:layout_height=\"match_parent\""))
-            assertTrue(emptyBlock.contains("android:gravity=\"center\""))
-            assertFalse(emptyBlock.contains("android:layout_marginTop=\"8dp\""))
+    @Test
+    fun singleEventTransparentCorners_keepDistinctBackgroundLayoutsAndV31ClipToOutline() {
+        listOf(
+            "layout/widget_single_event_transparent_corner_small.xml",
+            "layout/widget_single_event_transparent_corner_medium.xml",
+            "layout/widget_single_event_transparent_corner_large.xml"
+        ).forEach { relative ->
+            val xml = readLayoutText(relative)
+            assertTrue("$relative missing top-level background id", xml.contains("android:id=\"@android:id/background\""))
+            assertTrue("$relative missing shared single-event include", xml.contains("<include layout=\"@layout/widget_single_event_content\""))
+        }
+        listOf(
+            "layout-v31/widget_countdown_corner_small.xml",
+            "layout-v31/widget_single_event_corner_small.xml",
+            "layout-v31/widget_single_event_transparent_corner_large.xml"
+        ).forEach { relative ->
+            val xml = readLayoutText(relative)
+            assertTrue("$relative must clip to outline", xml.contains("android:clipToOutline=\"true\""))
         }
     }
 

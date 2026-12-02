@@ -100,12 +100,13 @@ fun HomeScreen(
     navigateToItemEntry: () -> Unit,
     navigateToDetail: (Int) -> Unit,
     navigateToEdit: (Int) -> Unit,
-    navigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
+    navigateToSettings: () -> Unit = {},
     navigateToItemEntryOnDate: (Long) -> Unit = { navigateToItemEntry() },
     onDeleteEvent: suspend (EventUiState) -> Boolean = { false },
     selectedEventId: Int? = null,
-    viewModel: HomeViewModel = viewModel(factory = com.example.timeapk.ui.AppViewModelProvider.Factory)
+    viewModel: HomeViewModel = viewModel(factory = com.example.timeapk.ui.AppViewModelProvider.Factory),
+    transientCalendarToken: Int = 0
 ) {
     val homeUiState by viewModel.homeUiState.collectAsStateWithLifecycle()
     val calendarUiState by viewModel.calendarUiState.collectAsStateWithLifecycle()
@@ -130,11 +131,17 @@ fun HomeScreen(
     val perEventDateDeltaModes by prefs.perEventDateDeltaDisplayModesFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
     val pinnedEventIds by prefs.pinnedEventIdsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedHomeDisplayMode by prefs.homeDisplayModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+    var transientCalendarOverride by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(transientCalendarToken) {
+        if (transientCalendarToken > 0) {
+            transientCalendarOverride = true
+        }
+    }
     val nearestBannerEnabled by prefs.homeNearestBannerEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     // Initial values hide one-time hints until the stored value arrives, so they never flash.
     val reorderHintSeen by prefs.homeReorderHintSeenFlow.collectAsStateWithLifecycle(initialValue = true)
     val timeToggleHintSeen by prefs.homeTimeToggleHintSeenFlow.collectAsStateWithLifecycle(initialValue = true)
-    val homeDisplayMode = savedHomeDisplayMode
+    val homeDisplayMode = if (transientCalendarOverride) 2 else savedHomeDisplayMode
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showArchive by rememberSaveable { mutableStateOf(false) }
     var timelineFocus by remember { mutableStateOf<TimelineBucketType?>(null) }
@@ -144,7 +151,6 @@ fun HomeScreen(
     var menuEventId by remember { mutableStateOf<Int?>(null) }
     var pendingDeleteEvent by remember { mutableStateOf<EventUiState?>(null) }
     var deleteInProgress by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(enabled = showArchive) { showArchive = false }
     val eventMenu: @Composable (EventUiState) -> Unit = { state ->
         val id = state.event.id
         val archived = state.event.isArchived
@@ -254,10 +260,11 @@ fun HomeScreen(
         applyDisplayedListSnapshot(targetList)
     }
 
-    BackHandler(enabled = searchExpanded) {
+    BackHandler(enabled = searchExpanded && !showArchive) {
         viewModel.updateSearchQuery("")
         searchExpanded = false
     }
+    BackHandler(enabled = showArchive) { showArchive = false }
 
     pendingDeleteEvent?.let { target ->
         SongConfirmDialog(
@@ -446,7 +453,16 @@ fun HomeScreen(
                 }
                 HomeDisplayModeSegmentedControl(
                     selectedMode = homeDisplayMode,
-                    onModeSelected = { mode -> scope.launch { prefs.setHomeDisplayMode(mode) } },
+                    onModeSelected = { mode ->
+                        transientCalendarOverride = false
+                        if (mode == 2) {
+                            com.example.timeapk.AppShortcutManager.reportUsed(
+                                app,
+                                com.example.timeapk.AppShortcutManager.SHORTCUT_OPEN_CALENDAR
+                            )
+                        }
+                        scope.launch { prefs.setHomeDisplayMode(mode) }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -726,10 +742,10 @@ fun HomeScreen(
                                                 val showDetail = homeDensityMode == 1
                                                 val persistedMode = perEventDateDeltaModes[eventState.event.id] ?: dateDeltaDisplayMode
                                                 var itemDisplayMode by remember(eventState.event.id, persistedMode) {
-                                                    mutableStateOf(persistedMode)
+                                                    mutableIntStateOf(persistedMode)
                                                 }
                                                 val toggleDisplayMode: () -> Unit = {
-                                                    val availableModes = getAvailableDisplayModes(eventState, showMilestone = showMilestone)
+                                                    val availableModes = getAvailableDisplayModes(eventState, showMilestone = showMilestone, today = today)
                                                     val currentModeIndex = availableModes.indexOf(itemDisplayMode)
                                                     val nextModeIndex = (if (currentModeIndex != -1) currentModeIndex + 1 else 1) % availableModes.size
                                                     val nextMode = availableModes[nextModeIndex]
@@ -811,6 +827,7 @@ fun HomeScreen(
                         archivedCount = archivedEvents.size,
                         onArchiveClick = {
                             showOverflowMenu = false
+                            searchExpanded = false
                             showArchive = true
                         },
                         modifier = Modifier.padding(top = 8.dp, end = 16.dp)

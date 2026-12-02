@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -31,8 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +59,8 @@ import com.example.timeapk.ui.settings.SettingsScreen
 import com.example.timeapk.ui.settings.AppUpdateFlowHost
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.SongDesignTokens
 import kotlinx.coroutines.launch
@@ -83,13 +87,13 @@ fun TimeApp(
     // Wide screens keep the list/detail side-by-side selection. Compact screens use the Detail
     // navigation destination instead, so the system back stack owns the detail page.
     var selectedEventIdForDetail by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openCalendarTransientToken by rememberSaveable { mutableIntStateOf(0) }
     val app = LocalContext.current.applicationContext as TimeApplication
     val customCategories by app.categoryRepository.getAll().collectAsStateWithLifecycle(initialValue = emptyList())
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val screenWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val wideScreen = windowWidthClassFor(screenWidthDp) == WindowWidthClass.Expanded
 
     val homeViewModel: HomeViewModel = viewModel(factory = AppViewModelProvider.Factory)
-    val allEventStates by homeViewModel.allHomeUiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(app) {
@@ -162,7 +166,7 @@ fun TimeApp(
                 app.initialDateForAdd = null
                 navController.navigate(Routes.Add) { launchSingleTop = true }
             }
-            AppShortcutManager.OPEN_CALENDAR -> app.userPrefs.setHomeDisplayMode(2)
+            AppShortcutManager.OPEN_CALENDAR -> openCalendarTransientToken += 1
         }
         onShortcutConsumed()
     }
@@ -200,7 +204,10 @@ fun TimeApp(
                         val twoPane = windowWidthClassFor(containerWidth) == WindowWidthClass.Expanded
                         val homeContent: @Composable (Modifier) -> Unit = { homeModifier ->
                             HomeScreen(
-                                navigateToItemEntry = { navController.navigate(Routes.Add) },
+                                navigateToItemEntry = {
+                                    AppShortcutManager.reportUsed(app, AppShortcutManager.SHORTCUT_ADD_DATE)
+                                    navController.navigate(Routes.Add)
+                                },
                                 navigateToDetail = { id ->
                                     if (twoPane) {
                                         selectedEventIdForDetail = id
@@ -211,13 +218,15 @@ fun TimeApp(
                                 navigateToEdit = { id -> navController.navigate(Routes.edit(id)) },
                                 navigateToSettings = { navController.navigate(Routes.Settings) },
                                 navigateToItemEntryOnDate = { millis ->
+                                    AppShortcutManager.reportUsed(app, AppShortcutManager.SHORTCUT_ADD_DATE)
                                     app.initialDateForAdd = millis
                                     navController.navigate(Routes.Add)
                                 },
                                 onDeleteEvent = { state -> deleteWithUndo(state.event) },
                                 selectedEventId = if (twoPane) selectedEventIdForDetail else null,
                                 modifier = homeModifier,
-                                viewModel = homeViewModel
+                                viewModel = homeViewModel,
+                                transientCalendarToken = openCalendarTransientToken
                             )
                         }
                         if (twoPane) {
@@ -239,7 +248,7 @@ fun TimeApp(
                                     if (detailId != null) {
                                         DetailPane(
                                             eventId = detailId,
-                                            allEventStates = allEventStates,
+                                            allEventStatesFlow = homeViewModel.allHomeUiState,
                                             allEvents = { app.repository.getEventFlow(detailId) },
                                             onNavigateBack = { selectedEventIdForDetail = null },
                                             onEditClick = {
@@ -275,7 +284,7 @@ fun TimeApp(
                     val eventId = backStackEntry.arguments?.getInt("eventId") ?: 0
                     DetailPane(
                         eventId = eventId,
-                        allEventStates = allEventStates,
+                        allEventStatesFlow = homeViewModel.allHomeUiState,
                         allEvents = { app.repository.getEventFlow(eventId) },
                         onNavigateBack = { navController.popBackStack() },
                         onEditClick = {
@@ -287,7 +296,6 @@ fun TimeApp(
                         onArchiveChange = homeViewModel::setArchived,
                         onDeleteClick = { event -> deleteWithUndo(event) },
                         showBackButton = true,
-                        onDeleted = { navController.popBackStack() },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -329,15 +337,14 @@ fun TimeApp(
 @Composable
 private fun DetailPane(
     eventId: Int,
-    allEventStates: List<com.example.timeapk.ui.home.EventUiState>,
+    allEventStatesFlow: kotlinx.coroutines.flow.StateFlow<List<com.example.timeapk.ui.home.EventUiState>>,
     allEvents: () -> kotlinx.coroutines.flow.Flow<Event?>,
     onNavigateBack: () -> Unit,
     onEditClick: () -> Unit,
     onArchiveChange: (Int, Boolean) -> Unit,
     onDeleteClick: suspend (Event) -> Boolean,
     showBackButton: Boolean,
-    modifier: Modifier = Modifier,
-    onDeleted: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val eventLoadState by produceState(
         initialValue = false to null as Event?,
@@ -345,8 +352,15 @@ private fun DetailPane(
     ) {
         allEvents().collect { event -> value = true to event }
     }
+    val initialEventState = remember(eventId) {
+        allEventStatesFlow.value.firstOrNull { it.event.id == eventId }
+    }
+    val eventState by remember(eventId, allEventStatesFlow) {
+        allEventStatesFlow
+            .map { states -> states.firstOrNull { it.event.id == eventId } }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = initialEventState)
     val event = eventLoadState.second
-    val eventState = allEventStates.firstOrNull { it.event.id == eventId }
     DetailScreen(
         eventState = eventState,
         eventMissing = eventLoadState.first && event == null,
@@ -355,9 +369,7 @@ private fun DetailPane(
         onArchiveChange = { archived -> onArchiveChange(eventId, archived) },
         onDeleteClick = {
             val deletedEvent = eventState?.event
-            val deleted = if (deletedEvent == null) false else onDeleteClick(deletedEvent)
-            if (deleted) onDeleted()
-            deleted
+            if (deletedEvent == null) false else onDeleteClick(deletedEvent)
         },
         showBackButton = showBackButton,
         modifier = modifier

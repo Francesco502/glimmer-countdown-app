@@ -12,7 +12,7 @@ class EventEntryInputFocusTest {
         val titleFieldCall = source.substringAfter("value = eventDetails.title,")
             .substringBefore("SongInkChoiceRow(")
         val textField = source.substringAfter("private fun SongInkTextField(")
-            .substringBefore("@Composable\nprivate fun SongInkDateRow(")
+            .substringBefore("@Composable\nprivate fun SongInkChoiceRow(")
 
         assertTrue(titleFieldCall.contains("requestInitialFocus = eventDetails.id == 0 && eventDetails.title.isBlank()"))
         assertTrue(textField.contains("val focusRequester = remember { FocusRequester() }"))
@@ -25,7 +25,7 @@ class EventEntryInputFocusTest {
     fun inkTextFieldUsesNativeImeStateWithoutDelayedTextEcho() {
         val source = readSource("ui/event/EventEntryScreen.kt")
         val textField = source.substringAfter("private fun SongInkTextField(")
-            .substringBefore("@Composable\nprivate fun SongInkDateRow(")
+            .substringBefore("@Composable\nprivate fun SongInkChoiceRow(")
 
         assertTrue(textField.contains("value = value"))
         assertTrue(textField.contains("onValueChange = onValueChange"))
@@ -37,7 +37,7 @@ class EventEntryInputFocusTest {
     fun inkTextFieldExposesItsVisibleLabelToAccessibilityServices() {
         val source = readSource("ui/event/EventEntryScreen.kt")
         val textField = source.substringAfter("private fun SongInkTextField(")
-            .substringBefore("@Composable\nprivate fun SongInkDateRow(")
+            .substringBefore("@Composable\nprivate fun SongInkChoiceRow(")
 
         assertTrue(source.contains("import androidx.compose.ui.semantics.contentDescription"))
         assertTrue(textField.contains(".semantics { contentDescription = label }"))
@@ -47,7 +47,7 @@ class EventEntryInputFocusTest {
     fun inkTextFieldForcesImeVisibleWhenFocusedFromHardwareKeyboardMode() {
         val source = readSource("ui/event/EventEntryScreen.kt")
         val textField = source.substringAfter("private fun SongInkTextField(")
-            .substringBefore("@Composable\nprivate fun SongInkDateRow(")
+            .substringBefore("@Composable\nprivate fun SongInkChoiceRow(")
 
         assertTrue(source.contains("import android.view.inputmethod.InputMethodManager"))
         assertTrue(source.contains("import androidx.compose.ui.platform.LocalView"))
@@ -65,7 +65,8 @@ class EventEntryInputFocusTest {
         assertTrue(viewModelSource.contains("data class PartialSuccess(@param:StringRes val messageResId: Int)"))
         assertTrue(viewModelSource.contains("data class Failure(@param:StringRes val messageResId: Int)"))
         assertFalse(viewModelSource.contains("application.getString(R.string.save_event"))
-        assertTrue(screenSource.contains("context.getString(result.messageResId)"))
+        assertTrue(screenSource.contains("val resources = LocalResources.current"))
+        assertTrue(screenSource.contains("resources.getString(result.messageResId)"))
         assertFalse(screenSource.contains("showSnackbar(result.message)"))
     }
 
@@ -79,6 +80,7 @@ class EventEntryInputFocusTest {
     }
 
     private fun readSource(relative: String): String {
+        if (relative == "ui/event/EventEntryScreen.kt") return com.example.timeapk.EventEntrySourceFiles.combined()
         val direct = File("src/main/java/com/example/timeapk/$relative")
         if (direct.exists()) return direct.readText(Charsets.UTF_8)
         val fromRoot = File("app/src/main/java/com/example/timeapk/$relative")

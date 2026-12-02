@@ -63,8 +63,8 @@ enum class SongSettingMarkKind {
 @Composable
 fun SongLineIcon(
     kind: SongLineIconKind,
-    contentDescription: String? = null,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     size: Dp = 20.dp,
     strokeWidth: Dp = 1.35.dp
@@ -84,8 +84,8 @@ fun SongLineIcon(
 @Composable
 fun SongSettingMark(
     kind: SongSettingMarkKind,
-    contentDescription: String? = null,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
     tint: Color = MaterialTheme.colorScheme.primary,
     size: Dp = 20.dp
 ) {

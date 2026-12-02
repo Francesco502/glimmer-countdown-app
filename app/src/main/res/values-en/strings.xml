@@ -516,6 +516,7 @@
     <string name="reminder_status_no_writable_calendar">No writable device calendar; app reminder is still available</string>
     <string name="reminder_status_schedule_sync_failed">System calendar sync needs attention</string>
     <string name="reminder_status_app_and_schedule_ready">App reminder and system schedule are ready</string>
+    <string name="reminder_status_schedule_ready">System schedule is ready</string>
     <string name="reminder_status_app_ready">App reminder is ready</string>
     <string name="reminder_status_schedule_pending">System schedule is waiting to sync</string>
     <string name="reminder_status_action_edit">Adjust</string>
@@ -698,7 +699,10 @@
     <string name="archive_restore">Restore to Home</string>
     <string name="archive_event">Archive</string>
     <string name="home_event_actions">Event actions</string>
-    <string name="reminder_lead_selection_count">%1$d/%2$d selected</string>
+    <plurals name="reminder_lead_selection_count">
+        <item quantity="one">%1$d/%2$d selected</item>
+        <item quantity="other">%1$d/%2$d selected</item>
+    </plurals>
     <string name="detail_recent_dates">Upcoming dates</string>
     <string name="event_theme_color_summary">Color for details and share cards</string>
     <string name="update_auto_check">Check for updates at startup</string>
@@ -715,8 +719,10 @@
     <string name="single_widget_select_event">Choose an event</string>
     <string name="single_widget_follow_appearance">Follow default appearance</string>
     <string name="single_widget_search">Search events</string>
+    <string name="single_widget_missing_target_notice">Selected event was deleted or archived; showing nearest event instead</string>
     <string name="shortcut_add_date">New event</string>
-    <string name="shortcut_open_calendar">Open calendar</string>
+    <string name="shortcut_open_calendar">Calendar</string>
+    <string name="shortcut_event_unavailable">This event was deleted or archived</string>
     <string name="settings_calendar_none_available">No writable calendar</string>
     <string name="settings_section_reminder_timing">%1$s · %2$s</string>
     <string name="lunar_short">Lunar %1$d/%2$d</string>

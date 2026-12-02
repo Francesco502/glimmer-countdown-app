@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -111,12 +112,12 @@ fun <T> SnapWheelPicker(
     items: List<T>,
     selectedItem: T,
     onItemSelected: (T) -> Unit,
-    onScrollStateChanged: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier,
-    visibleCount: Int = DEFAULT_VISIBLE_COUNT,
-    itemHeight: Dp = 48.dp,
     accessibilityLabel: String,
-    itemLabel: (T) -> String
+    itemLabel: (T) -> String,
+    modifier: Modifier = Modifier,
+    onScrollStateChanged: (Boolean) -> Unit = {},
+    visibleCount: Int = DEFAULT_VISIBLE_COUNT,
+    itemHeight: Dp = 48.dp
 ) {
     val safeVisibleCount = visibleCount.coerceAtLeast(3).let { if (it % 2 == 0) it + 1 else it }
     val safeItemHeight = itemHeight.coerceAtLeast(48.dp)
@@ -139,17 +140,20 @@ fun <T> SnapWheelPicker(
             )
         ) {
             isProgrammaticScroll = true
-            if (currentCenteredVisibleIndex != null) {
-                val targetVisibleIndex = targetIndex + paddingCount
-                val scrollDelta = (targetVisibleIndex - currentCenteredVisibleIndex) * itemHeightPx
-                state.animateScrollBy(
-                    value = scrollDelta,
-                    animationSpec = AnimationSpecs.handscrollTween()
-                )
-            } else {
-                state.animateScrollToItem(targetIndex)
+            try {
+                if (currentCenteredVisibleIndex != null) {
+                    val targetVisibleIndex = targetIndex + paddingCount
+                    val scrollDelta = (targetVisibleIndex - currentCenteredVisibleIndex) * itemHeightPx
+                    state.animateScrollBy(
+                        value = scrollDelta,
+                        animationSpec = AnimationSpecs.handscrollTween()
+                    )
+                } else {
+                    state.animateScrollToItem(targetIndex)
+                }
+            } finally {
+                isProgrammaticScroll = false
             }
-            isProgrammaticScroll = false
         }
     }
 
@@ -255,7 +259,7 @@ private fun <T> WheelSelectionEffect(
     onScrollStateChanged: (Boolean) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var lastSelectedIndex by remember { mutableStateOf(-1) }
+    var lastSelectedIndex by remember { mutableIntStateOf(-1) }
 
     LaunchedEffect(listState, items, enabled) {
         if (!enabled) return@LaunchedEffect

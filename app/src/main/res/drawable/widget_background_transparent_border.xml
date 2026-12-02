@@ -5,5 +5,5 @@
     <solid android:color="@android:color/transparent" />
     <stroke
         android:width="@dimen/widget_stroke_width"
-        android:color="#66FFFFFF" />
+        android:color="#4D1F1F1F" />
 </shape>

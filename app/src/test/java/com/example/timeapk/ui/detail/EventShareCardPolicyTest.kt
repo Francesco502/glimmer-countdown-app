@@ -71,6 +71,7 @@ class EventShareCardPolicyTest {
     }
 
     private fun readSource(relative: String): String {
+        if (relative == "ui/detail/DetailScreen.kt") return com.example.timeapk.DetailSourceFiles.combined()
         val direct = File("src/main/java/com/example/timeapk/$relative")
         if (direct.exists()) {
             return direct.readText(Charsets.UTF_8)

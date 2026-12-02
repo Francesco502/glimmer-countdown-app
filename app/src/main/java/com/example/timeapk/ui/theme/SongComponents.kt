@@ -41,7 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -90,72 +90,80 @@ fun SongPaperTextureOverlay(
     paperTextureAlpha: Float = 0.016f,
     lineColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = paperTextureAlpha)
 ) {
-    Canvas(modifier = modifier) {
-        val fiberAlpha = paperTextureAlpha.coerceIn(0f, 0.05f)
-        val horizontalStep = 20.dp.toPx()
-        var y = horizontalStep * 0.42f
-        var row = 0
-        while (y < size.height) {
-            val drift = ((row % 5) - 2) * 1.3.dp.toPx()
-            drawLine(
-                color = lineColor.copy(alpha = fiberAlpha * 0.72f),
-                start = Offset(0f, y + drift),
-                end = Offset(size.width, y - drift * 0.45f),
-                strokeWidth = 0.36.dp.toPx()
-            )
-            y += horizontalStep
-            row += 1
-        }
-        val verticalStep = 34.dp.toPx()
-        var x = verticalStep * 0.35f
-        var column = 0
-        while (x < size.width) {
-            val drift = ((column % 4) - 1.5f) * 1.1.dp.toPx()
-            drawLine(
-                color = lineColor.copy(alpha = fiberAlpha * 0.46f),
-                start = Offset(x + drift, 0f),
-                end = Offset(x - drift * 0.35f, size.height),
-                strokeWidth = 0.28.dp.toPx()
-            )
-            x += verticalStep
-            column += 1
-        }
-
-        val shortFiberColor = lineColor.copy(alpha = fiberAlpha * 0.82f)
-        val fiberCount = (size.width / 120.dp.toPx()).toInt().coerceAtLeast(4) +
-            (size.height / 180.dp.toPx()).toInt().coerceAtLeast(3)
-        repeat(fiberCount.coerceAtMost(28)) { index ->
-            val px = ((index * 37) % 100) / 100f * size.width
-            val py = ((index * 53 + 17) % 100) / 100f * size.height
-            val length = (8 + (index % 5) * 3).dp.toPx()
-            val slope = ((index % 7) - 3) * 0.9.dp.toPx()
-            drawLine(
-                color = shortFiberColor,
-                start = Offset(px, py),
-                end = Offset((px + length).coerceAtMost(size.width), (py + slope).coerceIn(0f, size.height)),
-                strokeWidth = 0.34.dp.toPx()
-            )
-        }
-
-        if (size.width > 96.dp.toPx() && size.height > 96.dp.toPx()) {
+    Box(
+        modifier = modifier.drawWithCache {
+            val fiberAlpha = paperTextureAlpha.coerceIn(0f, 0.05f)
+            val horizontalStep = 20.dp.toPx()
+            val horizontalStroke = 0.36.dp.toPx()
+            val horizontalColor = lineColor.copy(alpha = fiberAlpha * 0.72f)
+            val verticalStep = 34.dp.toPx()
+            val verticalStroke = 0.28.dp.toPx()
+            val verticalColor = lineColor.copy(alpha = fiberAlpha * 0.46f)
+            val shortFiberColor = lineColor.copy(alpha = fiberAlpha * 0.82f)
+            val shortFiberStroke = 0.34.dp.toPx()
             val crackColor = lineColor.copy(alpha = fiberAlpha * 0.58f)
             val crackStroke = Stroke(width = 0.42.dp.toPx())
-            repeat(3) { index ->
-                val baseX = size.width * (0.22f + index * 0.24f)
-                val baseY = size.height * (0.18f + (index % 2) * 0.33f)
-                drawPath(
+            val crackPaths = if (size.width > 96.dp.toPx() && size.height > 96.dp.toPx()) {
+                List(3) { index ->
+                    val baseX = size.width * (0.22f + index * 0.24f)
+                    val baseY = size.height * (0.18f + (index % 2) * 0.33f)
                     Path().apply {
                         moveTo(baseX, baseY)
                         lineTo(baseX + 12.dp.toPx(), baseY + 9.dp.toPx())
                         lineTo(baseX + 7.dp.toPx(), baseY + 24.dp.toPx())
                         lineTo(baseX + 21.dp.toPx(), baseY + 36.dp.toPx())
-                    },
-                    color = crackColor,
-                    style = crackStroke
-                )
+                    }
+                }
+            } else {
+                emptyList()
+            }
+            onDrawBehind {
+                var y = horizontalStep * 0.42f
+                var row = 0
+                while (y < size.height) {
+                    val drift = ((row % 5) - 2) * 1.3.dp.toPx()
+                    drawLine(
+                        color = horizontalColor,
+                        start = Offset(0f, y + drift),
+                        end = Offset(size.width, y - drift * 0.45f),
+                        strokeWidth = horizontalStroke
+                    )
+                    y += horizontalStep
+                    row += 1
+                }
+                var x = verticalStep * 0.35f
+                var column = 0
+                while (x < size.width) {
+                    val drift = ((column % 4) - 1.5f) * 1.1.dp.toPx()
+                    drawLine(
+                        color = verticalColor,
+                        start = Offset(x + drift, 0f),
+                        end = Offset(x - drift * 0.35f, size.height),
+                        strokeWidth = verticalStroke
+                    )
+                    x += verticalStep
+                    column += 1
+                }
+                val fiberCount = (size.width / 120.dp.toPx()).toInt().coerceAtLeast(4) +
+                    (size.height / 180.dp.toPx()).toInt().coerceAtLeast(3)
+                repeat(fiberCount.coerceAtMost(28)) { index ->
+                    val px = ((index * 37) % 100) / 100f * size.width
+                    val py = ((index * 53 + 17) % 100) / 100f * size.height
+                    val length = (8 + (index % 5) * 3).dp.toPx()
+                    val slope = ((index % 7) - 3) * 0.9.dp.toPx()
+                    drawLine(
+                        color = shortFiberColor,
+                        start = Offset(px, py),
+                        end = Offset((px + length).coerceAtMost(size.width), (py + slope).coerceIn(0f, size.height)),
+                        strokeWidth = shortFiberStroke
+                    )
+                }
+                crackPaths.forEach { path ->
+                    drawPath(path, color = crackColor, style = crackStroke)
+                }
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -233,66 +241,6 @@ private fun Modifier.stampMotion(enabled: Boolean): Modifier {
         scaleX = scale
         scaleY = scale
         rotationZ = -1.5f * distance
-    }
-}
-
-@Composable
-fun <T> SongSegmentedControl(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelected: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    height: Dp = 40.dp
-) {
-    val shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
-    Row(
-        modifier = modifier
-            .height(height)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f), shape)
-            .border(BorderStroke(SongDesignTokens.BorderWidth.dp, borderColor), shape),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        options.forEachIndexed { index, (value, label) ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(SongDesignTokens.BorderWidth.dp)
-                        .background(borderColor)
-                )
-            }
-            val isSelected = selected == value
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        } else {
-                            Color.Transparent
-                        }
-                    )
-                    .clickable { onSelected(value) }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
     }
 }
 
@@ -448,10 +396,21 @@ fun SongColorSwatch(
         showBorder -> MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
         else -> Color.Transparent
     }
+    val interactiveModifier = if (onClick != null) {
+        Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
+            .then(interactiveModifier)
             .size(size)
-            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+                if (onClick != null) this.selected = selected
+            }
             .background(color, shape)
             .border(
                 BorderStroke(
@@ -459,8 +418,7 @@ fun SongColorSwatch(
                     color = borderColor
                 ),
                 shape
-            )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
@@ -476,6 +434,25 @@ fun SongColorSwatch(
             )
         }
     }
+}
+
+@Composable
+fun songColorNameForHex(hex: String): String {
+    val key = hex.trim().uppercase()
+    val resId = when (key) {
+        "#AF4E31" -> com.example.timeapk.R.string.song_color_cinnabar
+        "#86351C" -> com.example.timeapk.R.string.song_color_tea_brown
+        "#457080", "#4F5D73", "#3A4550" -> com.example.timeapk.R.string.song_color_indigo
+        "#5B8E79", "#5F856B" -> com.example.timeapk.R.string.song_color_pine_green
+        "#83ACA2" -> com.example.timeapk.R.string.song_color_ru_celadon
+        "#AC8F62" -> com.example.timeapk.R.string.song_color_ocher
+        "#9A7A3D" -> com.example.timeapk.R.string.song_color_old_gold
+        "#7A6A9A", "#785B64", "#B5677D" -> com.example.timeapk.R.string.song_color_lotus_mauve
+        "#1F1F1F", "#4A4933", "#6A6256" -> com.example.timeapk.R.string.song_color_ink
+        "#F5F3ED", "#FFFBF5", "#EDE8DD" -> com.example.timeapk.R.string.share_paper_xuan
+        else -> null
+    }
+    return if (resId != null) androidx.compose.ui.res.stringResource(resId) else hex
 }
 
 @Composable

@@ -26,11 +26,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -55,6 +57,8 @@ import com.example.timeapk.update.CheckUpdateResult
 import com.example.timeapk.update.UpdateInstallOutcome
 import com.example.timeapk.update.UpdateInstaller
 import com.example.timeapk.update.renderReleaseNotesMarkdown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val GLIMMER_SOURCE_URL = "https://github.com/Francesco502/glimmer-countdown-app"
 internal const val GLIMMER_ISSUES_URL = "$GLIMMER_SOURCE_URL/issues"
@@ -160,11 +164,17 @@ internal fun AppUpdateFlowHost(app: TimeApplication, snackbarHostState: Snackbar
                     }
                 },
                 buttons = {
-                    SongDialogButton(
-                        text = stringResource(R.string.update_later),
-                        enabled = !download.downloading,
-                        onClick = app::postponeUpdate
-                    )
+                    if (download.downloading) {
+                        SongDialogButton(
+                            text = stringResource(R.string.update_cancel),
+                            onClick = app::cancelUpdateDownload
+                        )
+                    } else {
+                        SongDialogButton(
+                            text = stringResource(R.string.update_later),
+                            onClick = app::postponeUpdate
+                        )
+                    }
                     SongDialogButton(
                         text = stringResource(if (download.downloading) R.string.update_downloading else R.string.update_download_install),
                         enabled = !download.downloading && release.downloadUrl != null,
@@ -187,6 +197,35 @@ internal fun SongThinProgressBar(
 ) {
     val track = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
     val ink = MaterialTheme.colorScheme.primary
+    if (fraction == null) {
+        IndeterminateThinProgressBar(track = track, ink = ink, modifier = modifier)
+        return
+    }
+    val clamped = fraction.coerceIn(0f, 1f)
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(clamped, 0f..1f)
+            }
+    ) {
+        val y = size.height / 2f
+        val stroke = size.height
+        drawLine(track, Offset(0f, y), Offset(size.width, y), strokeWidth = stroke, cap = StrokeCap.Butt)
+        val end = size.width * clamped
+        if (end > 0f) {
+            drawLine(ink, Offset(0f, y), Offset(end, y), strokeWidth = stroke, cap = StrokeCap.Butt)
+        }
+    }
+}
+
+@Composable
+private fun IndeterminateThinProgressBar(
+    track: Color,
+    ink: Color,
+    modifier: Modifier = Modifier
+) {
     val transition = rememberInfiniteTransition(label = "updateProgress")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -202,32 +241,21 @@ internal fun SongThinProgressBar(
             .fillMaxWidth()
             .height(2.dp)
             .semantics {
-                progressBarRangeInfo = if (fraction != null) {
-                    ProgressBarRangeInfo(fraction, 0f..1f)
-                } else {
-                    ProgressBarRangeInfo.Indeterminate
-                }
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
             }
     ) {
         val y = size.height / 2f
         val stroke = size.height
         drawLine(track, Offset(0f, y), Offset(size.width, y), strokeWidth = stroke, cap = StrokeCap.Butt)
-        if (fraction != null) {
-            val end = size.width * fraction.coerceIn(0f, 1f)
-            if (end > 0f) {
-                drawLine(ink, Offset(0f, y), Offset(end, y), strokeWidth = stroke, cap = StrokeCap.Butt)
-            }
-        } else {
-            val segment = size.width * 0.3f
-            val start = (size.width + segment) * phase - segment
-            drawLine(
-                ink,
-                Offset(start.coerceAtLeast(0f), y),
-                Offset((start + segment).coerceAtMost(size.width), y),
-                strokeWidth = stroke,
-                cap = StrokeCap.Butt
-            )
-        }
+        val segment = size.width * 0.3f
+        val start = (size.width + segment) * phase - segment
+        drawLine(
+            ink,
+            Offset(start.coerceAtLeast(0f), y),
+            Offset((start + segment).coerceAtMost(size.width), y),
+            strokeWidth = stroke,
+            cap = StrokeCap.Butt
+        )
     }
 }
 
@@ -281,9 +309,11 @@ internal fun FontLicensesDialog(
     context: Context,
     onDismissRequest: () -> Unit
 ) {
-    val licenseText = remember {
-        listOf(R.raw.ofl_noto_serif_sc, R.raw.ofl_zcool_xiaowei)
-            .joinToString("\n\n————————\n\n") { readRawText(context, it) }
+    val licenseText by produceState<String?>(initialValue = null, context) {
+        value = withContext(Dispatchers.IO) {
+            listOf(R.raw.ofl_noto_serif_sc, R.raw.ofl_zcool_xiaowei)
+                .joinToString("\n\n————————\n\n") { readRawText(context, it) }
+        }
     }
     SongFormDialog(
         title = stringResource(R.string.about_licenses),
@@ -294,14 +324,18 @@ internal fun FontLicensesDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                licenseText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState())
-            )
+            if (licenseText == null) {
+                SongThinProgressBar(fraction = null)
+            } else {
+                Text(
+                    licenseText.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                )
+            }
         },
         buttons = {
             SongDialogButton(

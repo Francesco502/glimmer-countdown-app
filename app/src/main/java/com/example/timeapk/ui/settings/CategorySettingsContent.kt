@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,10 +27,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -80,9 +87,19 @@ internal fun rememberSettingsCategorySummaries(): Map<SettingsCategory, String> 
     val homeMode by prefs.homeDisplayModeFlow.collectAsStateWithLifecycle(initialValue = 0)
     val defaultRemind by prefs.defaultEventRemindEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val customCategories = LocalCustomCategories.current
-    val widgetCount by produceState(0) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var widgetCount by remember { mutableIntStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick += 1
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(context, resumeTick) {
         val manager = AppWidgetManager.getInstance(context)
-        value = CountdownAppWidgetProvider.getAppWidgetIds(context, manager).size +
+        widgetCount = CountdownAppWidgetProvider.getAppWidgetIds(context, manager).size +
             SingleEventWidgetProvider.getAppWidgetIds(context, manager).size
     }
     val appearance = listOfNotNull(
@@ -164,6 +181,7 @@ fun CategoryManagementContent(
         )
     }
     pendingDelete?.let { (category, count) ->
+        val deletedMessage = stringResource(R.string.category_deleted, category.name)
         SongConfirmDialog(
             title = stringResource(R.string.category_delete_title),
             message = if (count == 0) {
@@ -183,7 +201,7 @@ fun CategoryManagementContent(
                     }
                     WidgetUpdater.refreshCountdownWidgets(app)
                     snackbarHostState.showSnackbar(
-                        context.getString(R.string.category_deleted, category.name),
+                        deletedMessage,
                         duration = SnackbarDuration.Short
                     )
                 }
@@ -328,6 +346,7 @@ private fun CategoryRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryEditorDialog(
     initial: Category?,
@@ -348,14 +367,20 @@ private fun CategoryEditorDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 CategoryColorChoices.forEach { hex ->
                     SongColorSwatch(
                         color = Color(hex.toColorInt()),
                         selected = colorHex.equals(hex, ignoreCase = true),
                         size = 28.dp,
                         onClick = { colorHex = hex },
-                        contentDescription = hex
+                        contentDescription = stringResource(
+                            R.string.cd_event_color_option,
+                            com.example.timeapk.ui.theme.songColorNameForHex(hex)
+                        )
                     )
                 }
             }

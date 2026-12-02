@@ -36,9 +36,15 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +67,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.timeapk.ui.components.SongConfirmDialog
 import com.example.timeapk.ui.theme.SongModeTabRow
+import com.example.timeapk.widget.SINGLE_EVENT_FOLLOW_NEAREST
 import com.example.timeapk.widget.SingleEventWidgetConfigActivity
+import com.example.timeapk.widget.SingleEventWidgetConfiguration
 import com.example.timeapk.widget.SingleEventWidgetProvider
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
@@ -124,13 +132,34 @@ fun WidgetSettingsContent(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as? TimeApplication ?: return
+    val lifecycleOwner = LocalLifecycleOwner.current
     val widgetConfigRepository = remember(app) { WidgetConfigRepository(app) }
     val defaultWidgetConfig by widgetConfigRepository.defaultConfigFlow.collectAsStateWithLifecycle(initialValue = WidgetConfig.default())
     val widgetInstanceConfigs by widgetConfigRepository.instanceConfigsFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
-    val appWidgetIds = CountdownAppWidgetProvider.getAppWidgetIds(app).toList()
-    val singleEventWidgetIds = SingleEventWidgetProvider.getAppWidgetIds(app).toList()
+    val allEvents by app.repository.getAllEvents().collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeEventTitles = remember(allEvents) {
+        allEvents.filterNot { it.isArchived }.associate { it.id to it.title }
+    }
+    var appWidgetIds by remember { mutableStateOf(CountdownAppWidgetProvider.getAppWidgetIds(app).toList()) }
+    var singleEventWidgetIds by remember { mutableStateOf(SingleEventWidgetProvider.getAppWidgetIds(app).toList()) }
+    var singleEventConfigurations by remember { mutableStateOf<Map<Int, SingleEventWidgetConfiguration>>(emptyMap()) }
+    var resumeTick by remember { mutableIntStateOf(0) }
     var confirmApplyToAll by remember { mutableStateOf(false) }
     var pendingResetWidgetId by remember { mutableStateOf<Int?>(null) }
+    var pendingResetSingleWidgetId by remember { mutableStateOf<Int?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick += 1
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(app, resumeTick) {
+        appWidgetIds = CountdownAppWidgetProvider.getAppWidgetIds(app).toList()
+        singleEventWidgetIds = SingleEventWidgetProvider.getAppWidgetIds(app).toList()
+        singleEventConfigurations = widgetConfigRepository.getAllSingleEventConfigurations()
+    }
 
     fun launchWidgetSettingsUpdate(update: suspend () -> Unit) {
         app.launchAppTask {
@@ -187,6 +216,22 @@ fun WidgetSettingsContent(
             onDismiss = { pendingResetWidgetId = null }
         )
     }
+    pendingResetSingleWidgetId?.let { resetId ->
+        SongConfirmDialog(
+            title = stringResource(R.string.widget_config_reset_instance),
+            message = stringResource(R.string.widget_config_reset_confirm),
+            confirmText = stringResource(R.string.widget_config_reset_instance),
+            dismissText = stringResource(R.string.delete_confirm_cancel),
+            onConfirm = {
+                pendingResetSingleWidgetId = null
+                launchWidgetSettingsUpdate {
+                    widgetConfigRepository.removeSingleEventSelection(resetId)
+                    singleEventConfigurations = widgetConfigRepository.getAllSingleEventConfigurations()
+                }
+            },
+            onDismiss = { pendingResetSingleWidgetId = null }
+        )
+    }
 
     Column(
         modifier = modifier
@@ -236,7 +281,10 @@ fun WidgetSettingsContent(
                 onEditWidget = ::openWidgetConfig,
                 onResetWidget = { appWidgetId -> pendingResetWidgetId = appWidgetId },
                 singleEventWidgetIds = singleEventWidgetIds,
+                singleEventConfigurations = singleEventConfigurations,
+                activeEventTitles = activeEventTitles,
                 onEditSingleEventWidget = ::openSingleEventWidgetConfig,
+                onResetSingleEventWidget = { appWidgetId -> pendingResetSingleWidgetId = appWidgetId },
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -249,7 +297,7 @@ fun WidgetConfigEditor(
     onConfigChange: (WidgetConfig) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier = modifier.fillMaxWidth()) {
         WidgetSettingsLayerHeader(title = stringResource(R.string.widget_config_layer_preview))
         WidgetConfigPreview(
@@ -346,7 +394,8 @@ fun WidgetConfigEditor(
 internal fun WidgetAppearanceOptions(
     config: WidgetConfig,
     onConfigChange: (WidgetConfig) -> Unit,
-    includeAdvanced: Boolean = true
+    includeAdvanced: Boolean = true,
+    enabled: Boolean = true
 ) {
     WidgetOptionGroup(
         title = stringResource(R.string.widget_config_appearance),
@@ -360,11 +409,13 @@ internal fun WidgetAppearanceOptions(
         ),
         selected = config.appearancePreset,
         onSelected = { onConfigChange(config.copy(appearancePreset = it).sanitize()) },
-        showSwatches = true
+        showSwatches = true,
+        enabled = enabled
     )
     if (widgetAppearanceSupportsOpacity(config.appearancePreset)) {
         WidgetOpacityControl(
             value = config.backgroundOpacityPercent,
+            enabled = enabled,
             onValueChange = { onConfigChange(config.copy(backgroundOpacityPercent = it).sanitize()) }
         )
     } else {
@@ -384,6 +435,7 @@ internal fun WidgetAppearanceOptions(
                 BORDER_OFF to stringResource(R.string.toggle_off)
             ),
             selected = config.borderMode,
+            enabled = enabled,
             onSelected = { onConfigChange(config.copy(borderMode = it).sanitize()) }
         )
     }
@@ -396,6 +448,7 @@ internal fun WidgetAppearanceOptions(
             CORNER_LARGE to stringResource(R.string.widget_config_corner_large)
         ),
         selected = config.cornerMode,
+        enabled = enabled,
         onSelected = { onConfigChange(config.copy(cornerMode = it).sanitize()) }
     )
     WidgetOptionGroup(
@@ -406,10 +459,12 @@ internal fun WidgetAppearanceOptions(
             CONTRAST_DARK_TEXT to stringResource(R.string.widget_config_contrast_dark)
         ),
         selected = config.contrastMode,
+        enabled = enabled,
         onSelected = { onConfigChange(config.copy(contrastMode = it).sanitize()) }
     )
     if (includeAdvanced) WidgetFontScaleControl(
         value = config.fontScale,
+        enabled = enabled,
         onValueChange = { onConfigChange(config.copy(fontScale = it).sanitize()) }
     )
 }
@@ -424,8 +479,8 @@ internal fun widgetAppearanceSupportsOpacity(appearancePreset: Int): Boolean =
     appearancePreset == APPEARANCE_SYSTEM || appearancePreset == APPEARANCE_TRANSLUCENT
 
 @Composable
-internal fun WidgetOpacityControl(value: Int, onValueChange: (Int) -> Unit) {
-    var draft by remember(value) { mutableStateOf(value.toFloat()) }
+internal fun WidgetOpacityControl(value: Int, enabled: Boolean = true, onValueChange: (Int) -> Unit) {
+    var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     val label = stringResource(R.string.widget_config_opacity)
     val percent = stringResource(R.string.widget_config_percent, draft.roundToInt())
     Row(
@@ -438,6 +493,7 @@ internal fun WidgetOpacityControl(value: Int, onValueChange: (Int) -> Unit) {
     }
     Slider(
         value = draft,
+        enabled = enabled,
         onValueChange = { draft = it.coerceIn(0f, 100f) },
         valueRange = 0f..100f,
         onValueChangeFinished = { onValueChange(draft.roundToInt()) },
@@ -455,9 +511,10 @@ internal fun WidgetOpacityControl(value: Int, onValueChange: (Int) -> Unit) {
 @Composable
 private fun WidgetFontScaleControl(
     value: Float,
-    onValueChange: (Float) -> Unit
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean = true
 ) {
-    var draft by remember(value) { mutableStateOf(value) }
+    var draft by remember(value) { mutableFloatStateOf(value) }
 
     LaunchedEffect(value) {
         draft = value
@@ -483,6 +540,7 @@ private fun WidgetFontScaleControl(
             color = MaterialTheme.colorScheme.onSurface
         )
         TextButton(
+            enabled = enabled,
             onClick = {
                 draft = 1f
                 onValueChange(1f)
@@ -493,6 +551,7 @@ private fun WidgetFontScaleControl(
     }
     Slider(
         value = draft,
+        enabled = enabled,
         onValueChange = {
             draft = it.coerceIn(
                 SongDesignTokens.WidgetFontScaleMin,
@@ -520,24 +579,7 @@ private fun WidgetSettingsLayerHeader(
 }
 
 @Composable
-private fun WidgetConfigSection(
-    title: String,
-    summary: String,
-    modifier: Modifier = Modifier,
-    initiallyExpanded: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    SettingsExpandableSection(
-        title = title,
-        summary = summary,
-        initiallyExpanded = initiallyExpanded,
-        modifier = modifier,
-        content = content
-    )
-}
-
-@Composable
-fun WidgetInstanceManager(
+internal fun WidgetInstanceManager(
     appWidgetIds: List<Int>,
     instanceConfigs: Map<Int, WidgetConfig>,
     defaultConfig: WidgetConfig,
@@ -545,24 +587,46 @@ fun WidgetInstanceManager(
     onResetWidget: (Int) -> Unit,
     modifier: Modifier = Modifier,
     singleEventWidgetIds: List<Int> = emptyList(),
-    onEditSingleEventWidget: (Int) -> Unit = {}
+    singleEventConfigurations: Map<Int, SingleEventWidgetConfiguration> = emptyMap(),
+    activeEventTitles: Map<Int, String> = emptyMap(),
+    onEditSingleEventWidget: (Int) -> Unit = {},
+    onResetSingleEventWidget: (Int) -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         singleEventWidgetIds.forEachIndexed { index, id ->
+            val singleConfig = singleEventConfigurations[id]
+            val targetTitle = when (val selection = singleConfig?.selection ?: SINGLE_EVENT_FOLLOW_NEAREST) {
+                SINGLE_EVENT_FOLLOW_NEAREST -> stringResource(R.string.single_widget_follow_nearest)
+                else -> activeEventTitles[selection] ?: stringResource(R.string.single_widget_follow_nearest)
+            }
+            val appearanceNote = singleConfig?.appearance?.let {
+                "${stringResource(R.string.widget_config_percent, it.backgroundOpacityPercent)} / ${stringResource(contrastLabelRes(it.contrastMode))}"
+            } ?: stringResource(R.string.single_widget_follow_appearance)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.widget_config_single_widget_title, index + 1),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.widget_config_single_widget_title, index + 1),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "$targetTitle · $appearanceNote",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 TextButton(onClick = { onEditSingleEventWidget(id) }) {
                     Text(stringResource(R.string.widget_config_edit))
+                }
+                TextButton(onClick = { onResetSingleEventWidget(id) }) {
+                    Text(stringResource(R.string.widget_config_reset_instance))
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
@@ -616,7 +680,8 @@ private fun WidgetOptionGroup(
     options: List<Pair<Int, String>>,
     selected: Int,
     onSelected: (Int) -> Unit,
-    showSwatches: Boolean = false
+    showSwatches: Boolean = false,
+    enabled: Boolean = true
 ) {
     Text(
         text = title,
@@ -636,6 +701,7 @@ private fun WidgetOptionGroup(
                 label = label,
                 selected = selected == value,
                 swatch = if (showSwatches) appearanceSwatch(value) else null,
+                enabled = enabled,
                 onClick = { onSelected(value) }
             )
         }
@@ -678,7 +744,7 @@ private fun WidgetConfigPreview(
             )
         ) { Unit }
     }
-    var loadAttempt by remember { mutableStateOf(0) }
+    var loadAttempt by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
@@ -783,6 +849,7 @@ private fun WidgetOptionPill(
     label: String,
     selected: Boolean,
     swatch: Color?,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val borderColor = if (selected) {
@@ -801,6 +868,7 @@ private fun WidgetOptionPill(
             .border(1.dp, borderColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
             .selectable(
                 selected = selected,
+                enabled = enabled,
                 onClick = onClick,
                 role = Role.RadioButton
             )
@@ -841,6 +909,7 @@ private fun appearanceSwatch(value: Int): Color? {
 internal fun WidgetSwitchRow(
     title: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val stateDescriptionText = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
@@ -849,6 +918,7 @@ internal fun WidgetSwitchRow(
             .fillMaxWidth()
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )
@@ -880,22 +950,6 @@ private fun widgetConfigSummary(config: WidgetConfig): String {
         stringResource(sortLabelRes(config.sortMode)),
         stringResource(displayPolicyLabelRes(config.displayPolicy))
     ).joinToString(" / ")
-}
-
-private fun appearanceLabelRes(value: Int): Int = when (value) {
-    APPEARANCE_SOLID -> R.string.widget_config_appearance_solid
-    APPEARANCE_TRANSLUCENT -> R.string.widget_config_appearance_translucent
-    APPEARANCE_TRANSPARENT -> R.string.widget_config_appearance_transparent
-    APPEARANCE_CELADON -> R.string.widget_config_appearance_celadon
-    APPEARANCE_SEAL -> R.string.widget_config_appearance_seal
-    else -> R.string.widget_config_appearance_system
-}
-
-private fun contentScopeLabelRes(value: Int): Int = when (value) {
-    CONTENT_PINNED -> R.string.widget_config_content_pinned
-    CONTENT_FUTURE -> R.string.widget_config_content_future
-    CONTENT_BIRTHDAY -> R.string.widget_config_content_birthday
-    else -> R.string.widget_config_content_all
 }
 
 private fun densityLabelRes(value: Int): Int = when (value) {

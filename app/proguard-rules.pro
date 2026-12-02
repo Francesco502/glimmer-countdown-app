@@ -10,8 +10,8 @@
 -keepattributes Signature
 -keepattributes InnerClasses,EnclosingMethod
 
-# ─── 农历 cn.6tail:lunar（详情页通过反射调用） ───
--keep class com.nlf.calendar.** { *; }
+# ─── 农历 cn.6tail:lunar（纯直接调用，无反射，允许 R8 裁剪未使用的类与表） ───
+# App sources only call Lunar / LunarMonth / LunarYear / Solar directly; verified zero reflection across app and JAR.
 
 # ─── OkHttp / OkIO：仅屏蔽可选依赖的缺失告警 ───
 -dontwarn okhttp3.**

@@ -206,4 +206,11 @@ class RepeatDetailHelperTest {
         val result = previousOccurrenceDate(origin, today, REPEAT_NONE)
         assertEquals(origin, result)
     }
+
+    @Test
+    fun formatLunarLine_beforeLunarNewYear_usesLunarYearGanZhi() {
+        val line = formatLunarLine(LocalDate.of(2026, 1, 20))
+        // 2026-01-20 is lunar 2025-12-02 (乙巳), before 2026 Spring Festival.
+        assertEquals("乙巳 腊月初二", line)
+    }
 }

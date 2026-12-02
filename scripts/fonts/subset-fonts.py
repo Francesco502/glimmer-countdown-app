@@ -214,6 +214,23 @@ def rename(font: TTFont, family: str, ps_family: str, style: str, weight_class: 
     font["head"].macStyle = 0
 
 
+def alias_xiaowei_punctuation(font: TTFont) -> None:
+    """Map U+00B7 -> U+2022 and U+2010 -> U+002D in XiaoWei's own cmap when missing."""
+    cmap = font["cmap"]
+    best = cmap.getBestCmap() or {}
+    aliases = {}
+    if 0x00B7 not in best and 0x2022 in best:
+        aliases[0x00B7] = best[0x2022]
+    if 0x2010 not in best and 0x002D in best:
+        aliases[0x2010] = best[0x002D]
+    if not aliases:
+        return
+    for table in cmap.tables:
+        if table.isUnicode() and table.format in (4, 12):
+            for cp, glyph_name in aliases.items():
+                table.cmap.setdefault(cp, glyph_name)
+
+
 def save(font: TTFont, path: Path, modified: int) -> None:
     font.recalcTimestamp = False
     font["head"].modified = modified
@@ -296,6 +313,7 @@ def main(argv: list[str]) -> int:
     xiaowei = TTFont(str(xiaowei_src))
     modified = xiaowei["head"].modified
     subset_font(xiaowei, xiaowei_codepoints)
+    alias_xiaowei_punctuation(xiaowei)
     rename(xiaowei, XIAOWEI_FAMILY, XIAOWEI_PS, "Regular", 400)
     out = FONT_OUT / "glimmer_xiaowei_regular.ttf"
     save(xiaowei, out, modified)

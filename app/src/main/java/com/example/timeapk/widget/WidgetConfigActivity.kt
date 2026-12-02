@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,7 @@ class WidgetConfigActivity : ComponentActivity() {
             val app = applicationContext as TimeApplication
             val prefs = app.userPrefs
             val themeMode by prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+            val dynamicColor by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
             val customBackgroundHex by prefs.customBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customSurfaceHex by prefs.customSurfaceHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customPrimaryHex by prefs.customPrimaryHexFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -92,6 +94,7 @@ class WidgetConfigActivity : ComponentActivity() {
             TimeAPKTheme(
                 themeMode = themeMode,
                 darkTheme = isSystemInDarkTheme(),
+                dynamicColor = dynamicColor,
                 fontPreset = fontPreset,
                 baseFontScale = appBaseFontScale,
                 customBackgroundHex = customBackgroundHex,
@@ -129,7 +132,7 @@ internal fun WidgetConfigRoute(
         mutableStateOf(WidgetConfig.default())
     }
     var configLoaded by rememberSaveable(appWidgetId) { mutableStateOf(false) }
-    var loadAttempt by remember { mutableStateOf(0) }
+    var loadAttempt by remember { mutableIntStateOf(0) }
     var loadFailed by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
@@ -191,7 +194,7 @@ internal fun WidgetConfigRoute(
                         scope.launch {
                             try {
                                 repository.setConfigForWidget(appWidgetId, config)
-                                CountdownAppWidgetProvider.refreshAllWidgetsAndAwait(context)
+                                CountdownAppWidgetProvider.refreshWidgetAndAwait(context, appWidgetId)
                                 onSaved()
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

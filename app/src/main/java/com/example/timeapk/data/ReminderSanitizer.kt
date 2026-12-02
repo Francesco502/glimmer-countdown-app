@@ -16,14 +16,18 @@ internal fun legacyReminderLeadDays(daysBefore: Int): List<Int> =
     normalizeReminderLeadDays(listOf(daysBefore, 0))
 
 internal fun resolveReminderLeadDays(explicit: String?, legacy: Int): List<Int> =
-    explicit?.split(',')?.mapNotNull(String::toIntOrNull)
+    explicit?.split(',')?.mapNotNull { it.trim().toIntOrNull() }
         ?.let(::normalizeReminderLeadDays)?.takeIf { it.isNotEmpty() }
         ?: legacyReminderLeadDays(legacy)
 
 internal fun Event.resolvedRemindLeadDays(): List<Int> = resolveReminderLeadDays(remindLeadDays, remindDaysBefore)
 
-fun Event.sanitizedReminderConfig(): Event = copy(
-    remindDaysBefore = sanitizeRemindDaysBefore(remindDaysBefore),
-    remindLeadDays = remindLeadDays?.let { resolvedRemindLeadDays().joinToString(",") },
-    reminderTimeMinutesOfDay = sanitizeReminderTimeMinutesOfDay(reminderTimeMinutesOfDay)
-)
+fun Event.sanitizedReminderConfig(): Event {
+    val normalizedLeads = remindLeadDays?.let { resolvedRemindLeadDays() }
+    val primaryLead = normalizedLeads?.firstOrNull() ?: sanitizeRemindDaysBefore(remindDaysBefore)
+    return copy(
+        remindDaysBefore = primaryLead,
+        remindLeadDays = normalizedLeads?.joinToString(","),
+        reminderTimeMinutesOfDay = sanitizeReminderTimeMinutesOfDay(reminderTimeMinutesOfDay)
+    )
+}

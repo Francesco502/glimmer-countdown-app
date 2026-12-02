@@ -38,6 +38,12 @@ fun Context.canPostEventReminderNotifications(): Boolean {
     return canPostAppNotifications() && isReminderNotificationChannelEnabled(importance)
 }
 
+fun Context.canPostMilestoneNotifications(): Boolean {
+    val importance = getSystemService(NotificationManager::class.java)
+        ?.getNotificationChannel("milestone_reminder")?.importance
+    return canPostAppNotifications() && isReminderNotificationChannelEnabled(importance)
+}
+
 internal fun isReminderNotificationChannelEnabled(importance: Int?): Boolean =
     importance != NotificationManager.IMPORTANCE_NONE
 

@@ -155,7 +155,7 @@ class EventEntryViewModel(
     private val application: Application,
     private val repository: EventRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
+    private val savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
     private val imageDraftOwner = savedStateHandle.get<String>("eventImageDraftOwner")
         ?.takeIf { Regex("^draft-[0-9a-f-]{36}$").matches(it) }

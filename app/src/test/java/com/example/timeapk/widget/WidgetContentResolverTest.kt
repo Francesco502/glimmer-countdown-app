@@ -273,6 +273,29 @@ class WidgetContentResolverTest {
         assertEquals(listOf(2, 1, 3), nearestFirst.map { it.event.id })
     }
 
+    @Test
+    fun shouldUseTodayBadge_skipsBadgeWhenPastOrMilestoneTargetsDiffer() {
+        val anniversaryToday = Event(
+            id = 10,
+            title = "anniversary",
+            date = epochMillisOf(LocalDate.now().minusYears(1)),
+            category = CATEGORY_OTHER,
+            repeatType = REPEAT_NONE,
+            createdAt = 0L
+        ).toEventUiState().copy(
+            daysRemaining = 0L,
+            daysPassed = 365L,
+            daysElapsed = 365L,
+            nextMilestoneDays = 135L,
+            isPast = false
+        )
+
+        assertEquals(true, WidgetContentResolver.shouldUseTodayBadge(anniversaryToday, DisplayModes.UNTIL_DAYS, isToday = true))
+        assertEquals(false, WidgetContentResolver.shouldUseTodayBadge(anniversaryToday, DisplayModes.PAST_DAYS, isToday = true))
+        assertEquals(false, WidgetContentResolver.shouldUseTodayBadge(anniversaryToday, DisplayModes.PAST_YMD, isToday = true))
+        assertEquals(false, WidgetContentResolver.shouldUseTodayBadge(anniversaryToday, DisplayModes.MILESTONE, isToday = true))
+    }
+
     private fun exportedEvents(): List<Event> {
         val raw = requireNotNull(
             javaClass.classLoader?.getResourceAsStream("widget_sort_3_17_export_anonymized.json")

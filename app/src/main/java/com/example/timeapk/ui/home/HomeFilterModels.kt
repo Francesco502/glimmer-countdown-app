@@ -125,10 +125,15 @@ internal fun buildHomeVisibleList(
         categoryFiltered
     } else {
         categoryFiltered.filter { state ->
+            val categoryMatch = if (com.example.timeapk.data.isCustomCategoryId(state.event.category)) {
+                categoryLabels[state.event.category]?.lowercase()?.contains(normalizedQuery) == true
+            } else {
+                state.event.category.lowercase().contains(normalizedQuery) ||
+                    categoryLabels[state.event.category]?.lowercase()?.contains(normalizedQuery) == true
+            }
             state.event.title.lowercase().contains(normalizedQuery) ||
                 state.event.note.lowercase().contains(normalizedQuery) ||
-                state.event.category.lowercase().contains(normalizedQuery) ||
-                categoryLabels[state.event.category]?.lowercase()?.contains(normalizedQuery) == true ||
+                categoryMatch ||
                 state.matchesSearchDate(normalizedQuery, context)
         }
     }
@@ -143,13 +148,13 @@ internal fun buildHomeVisibleList(
 private fun EventUiState.matchesSearchDate(query: String, context: Context?): Boolean =
     setOf(eventDateToLocalDate(event.date), nextOccurrenceDate).any { date ->
         val iso = date.toString()
-        sequenceOf(
-            iso,
-            iso.replace('-', '.'),
-            iso.replace('-', '/'),
-            "${date.monthValue}/${date.dayOfMonth}",
-            "${date.year}年${date.monthValue}月${date.dayOfMonth}日",
-            formatLunarMonthDay(date).orEmpty(),
-            formatLunarDateString(date, context)
-        ).any { it.lowercase().contains(query) }
+        sequence {
+            yield(iso)
+            yield(iso.replace('-', '.'))
+            yield(iso.replace('-', '/'))
+            yield("${date.monthValue}/${date.dayOfMonth}")
+            yield("${date.year}年${date.monthValue}月${date.dayOfMonth}日")
+            yield(formatLunarMonthDay(date).orEmpty())
+            yield(formatLunarDateString(date, context))
+        }.any { it.lowercase().contains(query) }
     }

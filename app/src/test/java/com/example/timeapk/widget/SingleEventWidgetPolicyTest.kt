@@ -62,6 +62,24 @@ class SingleEventWidgetPolicyTest {
             WidgetRenderPolicy.resolveSingleEventLayoutResId(WidgetConfig(appearancePreset = APPEARANCE_TRANSPARENT))
         )
         assertEquals(
+            com.example.timeapk.R.layout.widget_single_event_transparent_corner_small,
+            WidgetRenderPolicy.resolveSingleEventLayoutResId(
+                WidgetConfig(appearancePreset = APPEARANCE_TRANSPARENT, cornerMode = CORNER_SMALL)
+            )
+        )
+        assertEquals(
+            com.example.timeapk.R.layout.widget_single_event_transparent_corner_medium,
+            WidgetRenderPolicy.resolveSingleEventLayoutResId(
+                WidgetConfig(appearancePreset = APPEARANCE_SYSTEM, backgroundOpacityPercent = 0, cornerMode = CORNER_MEDIUM)
+            )
+        )
+        assertEquals(
+            com.example.timeapk.R.layout.widget_single_event_transparent_corner_large,
+            WidgetRenderPolicy.resolveSingleEventLayoutResId(
+                WidgetConfig(appearancePreset = APPEARANCE_TRANSPARENT, cornerMode = CORNER_LARGE)
+            )
+        )
+        assertEquals(
             com.example.timeapk.R.layout.widget_single_event_corner_large,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(WidgetConfig(cornerMode = CORNER_LARGE))
         )

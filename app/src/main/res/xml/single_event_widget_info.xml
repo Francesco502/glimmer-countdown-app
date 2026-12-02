@@ -4,6 +4,7 @@
     android:minHeight="110dp"
     android:updatePeriodMillis="86400000"
     android:initialLayout="@layout/widget_single_event"
+    android:previewImage="@drawable/widget_preview_single_event"
     android:configure="com.example.timeapk.widget.SingleEventWidgetConfigActivity"
     android:description="@string/single_widget_description"
     android:resizeMode="horizontal|vertical"

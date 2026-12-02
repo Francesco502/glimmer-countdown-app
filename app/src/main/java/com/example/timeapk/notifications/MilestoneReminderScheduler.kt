@@ -8,11 +8,13 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.example.timeapk.LocaleUtils
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.Event
 import com.example.timeapk.data.REPEAT_NONE
 import com.example.timeapk.data.REPEAT_YEARLY
+import com.example.timeapk.data.sanitizeReminderTimeMinutesOfDay
 import com.example.timeapk.ui.home.getMilestoneLabel
 import com.example.timeapk.ui.home.MilestoneReason
 import com.example.timeapk.ui.home.upcomingAnniversaryMilestones
@@ -28,7 +30,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 
-private const val MILESTONE_REMIND_TAG = "milestone_remind"
+internal const val MILESTONE_REMIND_TAG = "milestone_remind"
 private const val MILESTONE_WORK_PREFIX = "milestone_event_"
 private const val TAG = "MilestoneScheduler"
 private const val MILESTONE_ERROR_PREFIX = "[Milestone] "
@@ -165,6 +167,7 @@ internal fun enqueueMilestoneScheduleRetry(context: Context) {
 fun cancelMilestoneReminders(context: android.content.Context, eventId: Int) {
     val wm = WorkManager.getInstance(context)
     wm.cancelUniqueWork("$MILESTONE_WORK_PREFIX$eventId")
+    wm.cancelUniqueWork("$MILESTONE_EXACT_FOLLOW_UP_WORK_PREFIX$eventId")
     wm.cancelAllWorkByTag("${MILESTONE_REMIND_TAG}_$eventId")
     ExactReminderAlarms.cancel(context, ExactAlarmKind.MILESTONE_REMINDER, eventId)
 }
@@ -228,7 +231,10 @@ internal suspend fun syncMilestoneReminderForEvent(
         },
         replacement = {
             val enabled = app.userPrefs.milestoneRemindEnabledFlow.first()
-            if (!enabled) return@syncMilestoneCalendarReplacement null
+            if (!enabled) {
+                clearStaleMilestoneErrorIfNeeded(app, event, persistScheduleStatus)
+                return@syncMilestoneCalendarReplacement null
+            }
 
             val daysAhead = app.userPrefs.milestoneRemindDaysAheadFlow.first()
             val remindMinuteOfDay = app.userPrefs.milestoneRemindTimeMinutesOfDayFlow.first()
@@ -243,7 +249,8 @@ internal suspend fun syncMilestoneReminderForEvent(
                 remindDaysAhead = daysAhead,
                 remindMinuteOfDay = remindMinuteOfDay,
                 smartMilestonesEnabled = smartMilestonesEnabled,
-                targetCalendarId = preferredCalendarId
+                targetCalendarId = preferredCalendarId,
+                origin = origin
             )
             if (scheduleResult != null) {
                 if (persistScheduleStatus) {
@@ -252,10 +259,24 @@ internal suspend fun syncMilestoneReminderForEvent(
                     scheduleResult
                 }
             } else {
+                clearStaleMilestoneErrorIfNeeded(app, event, persistScheduleStatus)
                 null
             }
         }
         )
+    }
+}
+
+private suspend fun clearStaleMilestoneErrorIfNeeded(
+    app: TimeApplication,
+    event: Event,
+    persistScheduleStatus: Boolean
+) {
+    if (!persistScheduleStatus) return
+    val clearedError = mergeMilestoneScheduleError(event.lastScheduleSyncError, null)
+    if (clearedError != event.lastScheduleSyncError) {
+        val clearedEvent = event.copy(lastScheduleSyncError = clearedError)
+        runCatching { app.repository.updateScheduleSyncState(event, clearedEvent) }
     }
 }
 
@@ -340,7 +361,8 @@ private suspend fun scheduleMilestoneReminderForEvent(
     remindDaysAhead: Int,
     remindMinuteOfDay: Int,
     smartMilestonesEnabled: Boolean,
-    targetCalendarId: Long?
+    targetCalendarId: Long?,
+    origin: MilestoneSyncOrigin = MilestoneSyncOrigin.CALLER
 ): ScheduleSyncManager.MilestoneScheduleSyncResult? {
     val plan = computeNextMilestoneReminderPlan(
         event = event,
@@ -353,7 +375,13 @@ private suspend fun scheduleMilestoneReminderForEvent(
     val delayMillis = plan.remindAtMillis - System.currentTimeMillis()
     if (delayMillis <= 0) return null
 
-    val milestoneLabel = getMilestoneLabel(context, plan.milestoneValue, plan.milestoneReason, plan.milestoneYears)
+    val localizedContext = LocaleUtils.localizedContext(context)
+    val milestoneLabel = getMilestoneLabel(
+        localizedContext,
+        plan.milestoneValue,
+        plan.milestoneReason,
+        plan.milestoneYears
+    )
     val data: Data = workDataOf(
         MilestoneReminderWorker.KEY_TITLE to event.title,
         MilestoneReminderWorker.KEY_EVENT_ID to event.id,
@@ -377,9 +405,14 @@ private suspend fun scheduleMilestoneReminderForEvent(
             .addTag(MILESTONE_REMIND_TAG)
             .addTag("${MILESTONE_REMIND_TAG}_${event.id}")
             .build()
+        val policy = if (origin == MilestoneSyncOrigin.WORKER_AFTER_NOTIFICATION) {
+            ExistingWorkPolicy.APPEND_OR_REPLACE
+        } else {
+            ExistingWorkPolicy.REPLACE
+        }
         WorkManager.getInstance(context).enqueueUniqueWork(
             "$MILESTONE_WORK_PREFIX${event.id}",
-            ExistingWorkPolicy.REPLACE,
+            policy,
             request
         )
     }
@@ -387,13 +420,13 @@ private suspend fun scheduleMilestoneReminderForEvent(
     var milestoneScheduleResult: ScheduleSyncManager.MilestoneScheduleSyncResult? = null
     if (event.syncToScheduleEnabled) {
         val scheduleTitle = if (remindDaysAhead == 0) {
-            context.getString(
+            localizedContext.getString(
                 R.string.schedule_milestone_reminder_title_today_format,
                 event.title,
                 milestoneLabel
             )
         } else {
-            context.resources.getQuantityString(
+            localizedContext.resources.getQuantityString(
                 R.plurals.schedule_milestone_reminder_title_format,
                 remindDaysAhead,
                 event.title,
@@ -460,6 +493,7 @@ internal fun computeNextMilestoneReminderPlan(
 
     val targetDate = eventDateToLocalDate(event.date)
     val daysSinceEvent = ChronoUnit.DAYS.between(targetDate, today)
+    val safeMinutes = sanitizeReminderTimeMinutesOfDay(remindMinuteOfDay)
     val anniversaries = if (smartMilestonesEnabled) event.upcomingAnniversaryMilestones(today) else emptyList()
     val anniversariesByValue = anniversaries.associateBy { ChronoUnit.DAYS.between(targetDate, it.date) }
     val list = (buildMilestonePool(milestones, smartMilestonesEnabled) + anniversariesByValue.keys).distinct().sorted()
@@ -470,8 +504,8 @@ internal fun computeNextMilestoneReminderPlan(
         val milestoneDate = anniversary?.date ?: targetDate.plusDays(milestoneValue)
         val remindDate = milestoneDate.minusDays(remindDaysAhead.toLong())
         val remindAt = remindDate
-            .atStartOfDay(zoneId)
-            .plusMinutes(remindMinuteOfDay.toLong())
+            .atTime(safeMinutes / 60, safeMinutes % 60)
+            .atZone(zoneId)
             .toInstant()
             .toEpochMilli()
         if (remindAt <= nowMillis) continue

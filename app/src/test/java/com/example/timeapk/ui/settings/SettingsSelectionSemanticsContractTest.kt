@@ -9,9 +9,9 @@ class SettingsSelectionSemanticsContractTest {
     @Test
     fun filterChipsExposeRadioSelectionWhileCustomActionRemainsAButton() {
         val componentSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/theme/SongComponents.kt")
-        val eventEntrySource = readProjectFile("app/src/main/java/com/example/timeapk/ui/event/EventEntryScreen.kt")
+        val eventEntrySource = com.example.timeapk.EventEntrySourceFiles.combined()
         val datePickerSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/components/BottomSheetDatePicker.kt")
-        val settingsSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsSubScreens.kt")
+        val settingsSource = com.example.timeapk.SettingsSourceFiles.combined()
 
         val chip = componentSource.substringAfter("fun SongFilterChip(")
             .substringBefore("@Composable\nfun SongColorSwatch")
@@ -29,7 +29,7 @@ class SettingsSelectionSemanticsContractTest {
         val datePicker = datePickerSource.substringAfter("fun SongDateWheelPickerDialog(")
             .substringBefore("private fun DatePartField")
         val displaySettings = settingsSource.substringAfter("fun DisplaySettingsContent(")
-            .substringBefore("@Composable\nprivate fun SettingsReminderTimePickerWheels")
+            .substringBefore("@Composable\ninternal fun SettingsReminderTimePickerWheels")
         val reminderLeadTimeRow = settingsSource.substringAfter("private fun ReminderLeadTimePresetRow(")
             .substringBefore("@Composable\nfun DataSettingsContent")
 
@@ -43,7 +43,7 @@ class SettingsSelectionSemanticsContractTest {
     @Test
     fun settingsSwitchesExposeCheckedStateThroughToggleableSemantics() {
         val componentSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsComponents.kt")
-        val settingsSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsSubScreens.kt")
+        val settingsSource = com.example.timeapk.SettingsSourceFiles.combined()
 
         val songToggle = componentSource.substringAfter("fun SongToggle(")
             .substringBefore("@Composable\nfun SettingsRadioRow")
@@ -62,7 +62,7 @@ class SettingsSelectionSemanticsContractTest {
     @Test
     fun settingsRadioRowsExposeOneMergedSelectableTargetInsideExplicitGroups() {
         val componentSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsComponents.kt")
-        val settingsSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsSubScreens.kt")
+        val settingsSource = com.example.timeapk.SettingsSourceFiles.combined()
         val radioRow = componentSource.substringAfter("fun SettingsRadioRow(")
             .substringBefore("@Composable\nfun SettingsValueRow")
 
@@ -85,7 +85,7 @@ class SettingsSelectionSemanticsContractTest {
 
     @Test
     fun reminderLeadTimePresetsAreGroupedAndCustomInputIsUnambiguous() {
-        val settingsSource = readProjectFile("app/src/main/java/com/example/timeapk/ui/settings/SettingsSubScreens.kt")
+        val settingsSource = com.example.timeapk.SettingsSourceFiles.combined()
         val presetRow = settingsSource.substringAfter("private fun ReminderLeadTimePresetRow(")
             .substringBefore("@Composable\nfun DataSettingsContent")
         val baseStrings = readProjectFile("app/src/main/res/values/strings.xml")

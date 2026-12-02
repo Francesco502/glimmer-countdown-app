@@ -105,7 +105,7 @@ class WidgetOrderingRefreshArchitectureTest {
         assertTrue(receive.contains("getAppWidgetIds(context, appWidgetManager)"))
         assertTrue(receive.contains("launchRefresh("))
         assertTrue(receive.contains("goAsync()"))
-        assertTrue(receive.contains("if (appWidgetIds.isEmpty()) return"))
+        assertTrue(receive.contains("if (appWidgetIds.isEmpty() && singleIds.isEmpty()) return"))
         assertEquals(1, receive.windowed("super.onReceive(context, intent)".length)
             .count { it == "super.onReceive(context, intent)" })
     }
@@ -118,7 +118,7 @@ class WidgetOrderingRefreshArchitectureTest {
 
         assertFalse(provider.contains("runBlocking"))
         assertFalse(resolver.contains("runBlocking"))
-        assertEquals(3, provider.windowed("goAsync()".length).count { it == "goAsync()" })
+        assertEquals(4, provider.windowed("goAsync()".length).count { it == "goAsync()" })
         val launchRefresh = provider.substringAfter("private fun launchRefresh(")
             .substringBefore("internal fun buildWidgetRemoteViews(")
         val nullApplicationPath = launchRefresh.substringAfter("if (app == null) {").substringBefore("app.launchAppTask")
@@ -163,8 +163,9 @@ class WidgetOrderingRefreshArchitectureTest {
             .substringBefore("onSaved()", missingDelimiterValue = "")
 
         assertTrue(provider.contains("suspend fun refreshAllWidgetsAndAwait("))
+        assertTrue(provider.contains("suspend fun refreshWidgetAndAwait("))
         assertTrue(save.contains("repository.setConfigForWidget(appWidgetId, config)"))
-        assertTrue(save.contains("CountdownAppWidgetProvider.refreshAllWidgetsAndAwait(context)"))
+        assertTrue(save.contains("CountdownAppWidgetProvider.refreshWidgetAndAwait(context, appWidgetId)"))
         assertFalse(save.contains("CountdownAppWidgetProvider.refreshAllWidgets(context)"))
         assertTrue(activity.substringAfter(save).contains("onSaved()"))
     }
@@ -351,7 +352,7 @@ class WidgetOrderingRefreshArchitectureTest {
     fun homeOrderingPreferenceChangesRefreshWidgetsAfterPersistence() {
         val viewModel = mainSource("ui/home/HomeViewModel.kt").readText(Charsets.UTF_8)
         val homeScreen = com.example.timeapk.HomeSourceFiles.combined()
-        val detailScreen = mainSource("ui/detail/DetailScreen.kt").readText(Charsets.UTF_8)
+        val detailScreen = com.example.timeapk.DetailSourceFiles.combined()
 
         assertPersistedBeforeRefresh(
             source = viewModel.substringAfter("fun updateSortType(type: SortType)").substringBefore("suspend fun deleteEvent"),

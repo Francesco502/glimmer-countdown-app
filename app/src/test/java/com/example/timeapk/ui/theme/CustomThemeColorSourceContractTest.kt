@@ -40,6 +40,7 @@ class CustomThemeColorSourceContractTest {
     }
 
     private fun readSource(relative: String): String {
+        if (relative == "ui/settings/SettingsSubScreens.kt") return com.example.timeapk.SettingsSourceFiles.combined()
         val direct = File("src/main/java/com/example/timeapk/$relative")
         if (direct.exists()) return direct.readText(Charsets.UTF_8)
         val fromRoot = File("app/src/main/java/com/example/timeapk/$relative")

@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.Event
+import com.example.timeapk.permissions.hasCalendarReadWritePermission
 import com.example.timeapk.ui.home.calendarCleanupRequired
 import com.example.timeapk.ui.home.eventAfterCleanupAttempt
 import com.example.timeapk.widget.WidgetUpdater
@@ -55,9 +56,11 @@ class RescheduleAllWorker(
             val milestoneRemindTime = prefs.milestoneRemindTimeMinutesOfDayFlow.first()
             val customMilestones = prefs.customMilestonesFlow.first()
             val smartMilestonesEnabled = prefs.smartMilestonesEnabledFlow.first()
+            val languageMode = prefs.languageModeFlow.first()
             val events = repository.getAllEventsSnapshot()
 
             val state = loadState(applicationContext)
+            val currentPathName = ExactReminderAlarms.currentPath(applicationContext).name
             val preferencesFingerprint = fingerprint(
                 listOf(
                     preferredCalendarId?.toString() ?: "auto_calendar",
@@ -67,34 +70,48 @@ class RescheduleAllWorker(
                     milestoneRemindTime.toString(),
                     smartMilestonesEnabled.toString(),
                     customMilestones.sorted().joinToString(","),
+                    languageMode.toString(),
                     // Revoking exact alarms sends no broadcast; a path change forces a full rebuild.
-                    ExactReminderAlarms.currentPath(applicationContext).name
+                    currentPathName
                 ).joinToString("|")
             )
-            val eventFingerprints = events.associate { event -> event.id to fingerprintEvent(event) }
+            val initialEventFingerprints = events.associate { event -> event.id to fingerprintEvent(event) }
 
             val milestoneRecoveryPending =
                 MilestoneCalendarOwnershipStore.hasRecoveryPending(applicationContext)
-            val forceFullReschedule = milestoneRecoveryPending || shouldForceFullReschedule(
+            val pendingForceFull = isPendingForceFullReschedule(applicationContext)
+            val forceFullReschedule = milestoneRecoveryPending || pendingForceFull || shouldForceFullReschedule(
                 reason = reason,
                 previous = state,
                 preferencesFingerprint = preferencesFingerprint
             )
-            val removedEventIds = state.eventFingerprints.keys - eventFingerprints.keys
+            val removedEventIds = state.eventFingerprints.keys - initialEventFingerprints.keys
             val targetEvents = if (forceFullReschedule) {
                 events
             } else {
                 events.filter { event ->
-                    state.eventFingerprints[event.id] != eventFingerprints[event.id]
+                    state.eventFingerprints[event.id] != initialEventFingerprints[event.id]
                 }
             }
 
             var shouldRetry = false
+            var hasNonPermissionFailure = false
+            val finalEventsById = events.associateBy { it.id }.toMutableMap()
+
+            fun recordFailure(throwable: Throwable) {
+                shouldRetry = true
+                if (!isPermissionOnlyFailure(applicationContext, throwable)) {
+                    hasNonPermissionFailure = true
+                }
+            }
 
             if (milestoneRecoveryPending) {
                 val cleanup = clearAllPendingMilestoneCalendarOwnership(applicationContext)
                 if (!cleanup.isSuccess) {
                     shouldRetry = true
+                    if (cleanup != CalendarCleanupResult.PermissionRequired) {
+                        hasNonPermissionFailure = true
+                    }
                     Log.w(TAG, "Failed to recover milestone calendar ownership: ${cleanup.message}")
                 }
             }
@@ -123,6 +140,9 @@ class RescheduleAllWorker(
             }
             removedCleanupFailures.forEach { (removedId, cleanupResult) ->
                 shouldRetry = true
+                if (cleanupResult != CalendarCleanupResult.PermissionRequired) {
+                    hasNonPermissionFailure = true
+                }
                 Log.w(TAG, "Failed to cleanup removed event $removedId: ${cleanupResult.message}")
             }
 
@@ -134,14 +154,17 @@ class RescheduleAllWorker(
                     useRRuleSync = useRRuleSync,
                     milestoneEnabled = milestoneEnabled
                 ) { throwable ->
-                    shouldRetry = true
+                    recordFailure(throwable)
                     Log.w(TAG, "Reschedule failed for eventId=${event.id}", throwable)
                 }
                 if (updatedEvent != null && updatedEvent != event) {
                     try {
                         val persisted = repository.updateScheduleSyncState(event, updatedEvent)
-                        if (!persisted) {
+                        if (persisted) {
+                            finalEventsById[event.id] = updatedEvent
+                        } else {
                             shouldRetry = true
+                            hasNonPermissionFailure = true
                             Log.w(
                                 TAG,
                                 "Event changed during schedule sync for eventId=${event.id}; retrying"
@@ -150,7 +173,7 @@ class RescheduleAllWorker(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (t: Throwable) {
-                        shouldRetry = true
+                        recordFailure(t)
                         Log.w(TAG, "Failed to persist event sync state for eventId=${event.id}", t)
                     }
                 }
@@ -162,39 +185,54 @@ class RescheduleAllWorker(
                     val cleanup = clearAllPendingMilestoneCalendarOwnership(applicationContext)
                     if (!cleanup.isSuccess) {
                         shouldRetry = true
+                        if (cleanup != CalendarCleanupResult.PermissionRequired) {
+                            hasNonPermissionFailure = true
+                        }
                         Log.w(TAG, "Failed to clear all milestone reminders: ${cleanup.message}")
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (t: Throwable) {
-                    shouldRetry = true
+                    recordFailure(t)
                     Log.w(TAG, "Failed to clear all milestone reminders", t)
                 }
             }
 
             try {
-                WidgetUpdater.refreshCountdownWidgets(applicationContext)
+                WidgetUpdater.refreshCountdownWidgetsAndAwait(applicationContext)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                shouldRetry = true
+                recordFailure(t)
                 Log.w(TAG, "Failed to refresh widgets after reschedule", t)
             }
 
+            val savedEventFingerprints = finalEventsById.values.associate { event ->
+                event.id to fingerprintEvent(event)
+            }
             val completedState = completedRescheduleState(
                 candidate = RescheduleState(
                     preferencesFingerprint = preferencesFingerprint,
-                    eventFingerprints = eventFingerprints,
+                    eventFingerprints = savedEventFingerprints,
                     lastSuccessAt = System.currentTimeMillis()
                 ),
                 shouldRetry = shouldRetry
             )
             if (completedState == null) {
-                Result.retry()
+                if (runAttemptCount >= MAX_RETRY_ATTEMPTS || !hasNonPermissionFailure) {
+                    Log.w(
+                        TAG,
+                        "Stopping RescheduleAllWorker retries (attempt=$runAttemptCount, hasNonPermissionFailure=$hasNonPermissionFailure)"
+                    )
+                    Result.failure()
+                } else {
+                    Result.retry()
+                }
             } else {
                 saveState(
                     context = applicationContext,
-                    state = completedState
+                    state = completedState,
+                    deliveryPath = currentPathName
                 )
                 Result.success()
             }
@@ -202,7 +240,7 @@ class RescheduleAllWorker(
             throw cancelled
         } catch (t: Throwable) {
             Log.w(TAG, "RescheduleAllWorker failed unexpectedly (reason=$reason)", t)
-            Result.retry()
+            if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
         }
     }
 
@@ -280,6 +318,10 @@ class RescheduleAllWorker(
                         )
                     )
                     onFailure(IllegalStateException(cleanup.message ?: "Calendar cleanup failed"))
+                } else {
+                    updatedEvent = updatedEvent.copy(
+                        lastScheduleSyncError = mergeMilestoneScheduleError(updatedEvent.lastScheduleSyncError, null)
+                    )
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -303,6 +345,12 @@ class RescheduleAllWorker(
         return false
     }
 
+    private fun isPermissionOnlyFailure(context: Context, throwable: Throwable): Boolean {
+        val message = throwable.message.orEmpty()
+        return !context.hasCalendarReadWritePermission() &&
+            message.contains("permission", ignoreCase = true)
+    }
+
     private fun fingerprintEvent(event: Event): String {
         val base = listOf(
             event.id.toString(),
@@ -318,6 +366,8 @@ class RescheduleAllWorker(
             event.isArchived.toString(),
             event.reminderTimeMinutesOfDay.toString(),
             event.syncToScheduleEnabled.toString(),
+            event.scheduleEventId?.toString().orEmpty(),
+            event.targetCalendarId?.toString().orEmpty(),
             event.colorHex.orEmpty()
         ).joinToString("|")
         return fingerprint(base)
@@ -349,7 +399,11 @@ class RescheduleAllWorker(
         )
     }
 
-    private fun saveState(context: Context, state: RescheduleState) {
+    private fun isPendingForceFullReschedule(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PENDING_FORCE_FULL, false)
+
+    private fun saveState(context: Context, state: RescheduleState, deliveryPath: String) {
         val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val obj = JSONObject()
         state.eventFingerprints.forEach { (id, fp) ->
@@ -359,6 +413,8 @@ class RescheduleAllWorker(
             putString(KEY_PREFS_FINGERPRINT, state.preferencesFingerprint)
             putString(KEY_EVENT_FINGERPRINTS, obj.toString())
             putLong(KEY_LAST_SUCCESS_AT, state.lastSuccessAt)
+            putString(KEY_LAST_DELIVERY_PATH, deliveryPath)
+            putBoolean(KEY_PENDING_FORCE_FULL, false)
         }
     }
 
@@ -370,7 +426,10 @@ class RescheduleAllWorker(
         private const val KEY_PREFS_FINGERPRINT = "prefs_fingerprint"
         private const val KEY_EVENT_FINGERPRINTS = "event_fingerprints"
         private const val KEY_LAST_SUCCESS_AT = "last_success_at"
+        private const val KEY_LAST_DELIVERY_PATH = "last_delivery_path"
+        private const val KEY_PENDING_FORCE_FULL = "pending_force_full"
         private const val REASON_COLD_START = "cold_start"
+        private const val MAX_RETRY_ATTEMPTS = 5
         private val SYSTEM_REBUILD_REASONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
@@ -379,6 +438,11 @@ class RescheduleAllWorker(
         )
 
         fun enqueue(context: Context, reason: String) {
+            if (reason in SYSTEM_REBUILD_REASONS || reason.startsWith("manual_")) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit(commit = true) {
+                    putBoolean(KEY_PENDING_FORCE_FULL, true)
+                }
+            }
             val input: Data = workDataOf(KEY_REASON to reason)
             val request = OneTimeWorkRequestBuilder<RescheduleAllWorker>()
                 .setInputData(input)
@@ -399,10 +463,17 @@ class RescheduleAllWorker(
          */
         fun enqueueColdStartIfStale(context: Context) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val pendingForceFull = prefs.getBoolean(KEY_PENDING_FORCE_FULL, false)
             val lastSuccess = prefs.getLong(KEY_LAST_SUCCESS_AT, 0L)
-            val fresh = lastSuccess > 0L &&
-                System.currentTimeMillis() - lastSuccess < COLD_START_MIN_INTERVAL_MS
-            if (fresh) return
+            val now = System.currentTimeMillis()
+            val clockMovedBackwards = lastSuccess > now
+            val pathChanged = prefs.getString(KEY_LAST_DELIVERY_PATH, null) !=
+                ExactReminderAlarms.currentPath(context).name
+            val recoveryPending = MilestoneCalendarOwnershipStore.hasRecoveryPending(context)
+            val fresh = lastSuccess > 0L && now - lastSuccess < COLD_START_MIN_INTERVAL_MS
+            if (!pendingForceFull && !clockMovedBackwards && !pathChanged && !recoveryPending && fresh) {
+                return
+            }
             enqueue(context, REASON_COLD_START)
         }
     }

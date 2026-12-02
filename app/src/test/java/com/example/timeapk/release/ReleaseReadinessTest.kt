@@ -39,20 +39,20 @@ class ReleaseReadinessTest {
     }
 
     @Test
-    fun versionConfigTargets434() {
+    fun versionConfigTargets435() {
         val properties = Properties().apply {
             rootGradlePropertiesFile().inputStream().use(::load)
         }
 
-        assertEquals("34", properties.getProperty("VERSION_CODE"))
-        assertEquals("4.3.4", properties.getProperty("VERSION_NAME"))
+        assertEquals("35", properties.getProperty("VERSION_CODE"))
+        assertEquals("4.3.5", properties.getProperty("VERSION_NAME"))
 
         val buildFile = appBuildGradleFile().readText(Charsets.UTF_8)
-        assertTrue(buildFile.contains("versionCode = versionCodeOverride ?: 34"))
-        assertTrue(buildFile.contains("versionName = versionNameOverride ?: \"4.3.4\""))
-        assertTrue(buildFile.contains("val versionNameForApk = versionNameOverride ?: \"4.3.4\""))
+        assertTrue(buildFile.contains("versionCode = versionCodeOverride ?: 35"))
+        assertTrue(buildFile.contains("versionName = versionNameOverride ?: \"4.3.5\""))
+        assertTrue(buildFile.contains("val versionNameForApk = versionNameOverride ?: \"4.3.5\""))
         assertTrue(buildFile.contains("applicationIdSuffix = \".play\""))
-        assertFalse("Play must keep the shared 4.3.4 versionName", buildFile.contains("versionNameSuffix"))
+        assertFalse("Play must keep the shared 4.3.5 versionName", buildFile.contains("versionNameSuffix"))
     }
 
     @Test
@@ -138,7 +138,7 @@ class ReleaseReadinessTest {
     }
 
     @Test
-    fun releaseDocsDeclare434IdentityAndRecognizedPublicationStage() {
+    fun releaseDocsDeclare435IdentityAndRecognizedPublicationStage() {
         val readme = existingFile("README.md", "../README.md").readText(Charsets.UTF_8)
         val changelog = existingFile("CHANGELOG.md", "../CHANGELOG.md").readText(Charsets.UTF_8)
         val checklist = existingFile(
@@ -158,24 +158,24 @@ class ReleaseReadinessTest {
         val publicationState = Regex("发布状态：([^*\\r\\n]+)").find(checklist)
             ?.groupValues?.get(1)?.trim()
         assertTrue(publicationState in setOf("候选 / 未发布", "已发布"))
-        val latestPublicVersion = if (publicationState == "已发布") "4.3.4" else "4.3.3"
+        val latestPublicVersion = if (publicationState == "已发布") "4.3.5" else "4.3.4"
 
-        assertTrue(readme.contains("拾光（Glimmer）4.3.4"))
+        assertTrue(readme.contains("拾光（Glimmer）4.3.5"))
         assertTrue(readme.contains("最新公开版本为 `$latestPublicVersion`"))
         assertTrue(readme.contains("releases/tag/v$latestPublicVersion"))
         assertTrue(changelog.contains("## [4.0] - 2026-07-20"))
         assertTrue(changelog.contains("## [4.1] - 2026-10-10"))
         val changelogStatus = if (publicationState == "已发布") "\\d{4}-\\d{2}-\\d{2}" else "未发布"
-        assertTrue(Regex("(?m)^## \\[4\\.3\\.4\\] - $changelogStatus\\r?$").containsMatchIn(changelog))
-        assertTrue(checklist.contains("# 发布检查清单（v4.3.4）"))
+        assertTrue(Regex("(?m)^## \\[4\\.3\\.5\\] - $changelogStatus\\r?$").containsMatchIn(changelog))
+        assertTrue(checklist.contains("# 发布检查清单（v4.3.5）"))
         listOf(readme, githubGuide, releaseGuide).forEach { document ->
             assertFalse(document.contains("最新公开版本仍为 3.17"))
             assertFalse(document.contains("4.0 尚未发布"))
         }
-        assertTrue(combined.contains("versionCode=34"))
-        assertFalse(githubGuide.contains("4.3.4-play"))
-        assertFalse(releaseGuide.contains("4.3.4-play"))
-        assertTrue(combined.contains("glimmer-countdown-4-3-4.apk"))
+        assertTrue(combined.contains("versionCode=35"))
+        assertFalse(githubGuide.contains("4.3.5-play"))
+        assertFalse(releaseGuide.contains("4.3.5-play"))
+        assertTrue(combined.contains("glimmer-countdown-4-3-5.apk"))
         assertTrue(combined.contains("预览宽度 / 预览高度"))
         assertTrue(combined.contains("无可写系统日历"))
         assertFalse(combined.contains("小组件 2x2、3x3、4x2 模板"))
@@ -265,7 +265,7 @@ class ReleaseReadinessTest {
     }
 
     @Test
-    fun v434OfficialReleaseContractIsGithubOnlyWithDirectApkAndFreshScreenshots() {
+    fun v435OfficialReleaseContractIsGithubOnlyWithDirectApkAndFreshScreenshots() {
         val readme = existingFile("README.md", "../README.md").readText(Charsets.UTF_8)
         val changelog = existingFile("CHANGELOG.md", "../CHANGELOG.md").readText(Charsets.UTF_8)
         val checklist = existingFile(
@@ -283,7 +283,7 @@ class ReleaseReadinessTest {
 
         listOf(readme, checklist, githubGuide, releaseGuide).forEach { document ->
             assertTrue(document.contains("唯一正式发布渠道：GitHub Release"))
-            assertTrue(document.contains("glimmer-countdown-4-3-4.apk"))
+            assertTrue(document.contains("glimmer-countdown-4-3-5.apk"))
             assertTrue(document.contains("Play flavor 仅保留用于兼容性与开发回归"))
         }
         assertTrue(checklist.contains("历史记录（非发布门）"))
@@ -299,7 +299,7 @@ class ReleaseReadinessTest {
         assertFalse(finalActions.contains("Play Console"))
         assertFalse(finalActions.contains("Play AAB"))
         assertFalse(finalActions.contains("Play 渠道"))
-        assertTrue(finalActions.contains("Release 仅含 `glimmer-countdown-4-3-4.apk`"))
+        assertTrue(finalActions.contains("Release 仅含 `glimmer-countdown-4-3-5.apk`"))
 
         listOf(readme, githubGuide, releaseGuide).forEach { officialGuide ->
             assertFalse(officialGuide.contains("Play Console"))
@@ -315,7 +315,7 @@ class ReleaseReadinessTest {
     }
 
     @Test
-    fun releaseChecklistSeparates434EvidenceFromHistoricalResults() {
+    fun releaseChecklistSeparates435EvidenceFromHistoricalResults() {
         val checklist = existingFile(
             "docs/RELEASE_CHECKLIST.md",
             "../docs/RELEASE_CHECKLIST.md"
@@ -325,7 +325,7 @@ class ReleaseReadinessTest {
         assertTrue(checklist.contains("releases/v4.0-checklist.md"))
         assertTrue(checklist.contains("旧测试、旧截图和旧真机豁免均不延续到本版"))
         assertTrue(checklist.contains("未知、未执行和失败不能勾选"))
-        assertTrue(checklist.contains("4.3.4 变更要求对照表"))
+        assertTrue(checklist.contains("4.3.5 变更要求对照表"))
         assertTrue(checklist.contains("源码 revision"))
         assertTrue(checklist.contains("APK 文件和设备安装包须互相对应"))
         assertTrue(checklist.contains("3b7cb426a82664f891c69511cc2505b67128c8503664639f297291da4ea903ca"))
@@ -457,7 +457,7 @@ class ReleaseReadinessTest {
 
     @Test
     fun aboutScreenHidesManualUpdateCheckForPlayChannel() {
-        val source = mainSource("ui/settings/SettingsSubScreens.kt").readText(Charsets.UTF_8)
+        val source = com.example.timeapk.SettingsSourceFiles.combined()
         val about = source.substringAfter("fun AboutSettingsContent(")
         val controls = about.substringAfter("text = stringResource(R.string.settings_about_version")
 
@@ -546,7 +546,7 @@ class ReleaseReadinessTest {
 
     @Test
     fun eventEntryRequestsNotificationPermissionThroughCompatHelper() {
-        val source = mainSource("ui/event/EventEntryScreen.kt").readText(Charsets.UTF_8)
+        val source = com.example.timeapk.EventEntrySourceFiles.combined()
 
         assertTrue(source.contains("notificationRuntimePermissionName()"))
         assertFalse(source.contains("Manifest.permission.POST_NOTIFICATIONS"))

@@ -63,13 +63,26 @@ class RescheduleAllWorkerOwnershipContractTest {
             "notifications/RescheduleAllWorker.kt",
             "ui/event/EventEntryViewModel.kt",
             "ui/home/HomeViewModel.kt",
-            "ui/settings/SettingsSubScreens.kt"
+            "ui/settings/DataSettingsContent.kt"
         ).forEach { relativePath ->
             val source = sourceAt(relativePath)
             assertTrue(
                 "$relativePath must merge through the ownership policy",
                 source.contains("eventAfterScheduleSyncAttempt(")
             )
+            assertFalse(
+                "$relativePath must not copy possibly-null ownership from a failed result",
+                source.contains("scheduleEventId = syncResult.primaryScheduleEventId")
+            )
+        }
+        com.example.timeapk.SettingsSourceFiles.relativePaths.forEach { relativePath ->
+            val source = sourceAt(relativePath)
+            if (source.contains("ScheduleSyncManager.syncReminderSeries(")) {
+                assertTrue(
+                    "$relativePath must merge through the ownership policy",
+                    source.contains("eventAfterScheduleSyncAttempt(")
+                )
+            }
             assertFalse(
                 "$relativePath must not copy possibly-null ownership from a failed result",
                 source.contains("scheduleEventId = syncResult.primaryScheduleEventId")

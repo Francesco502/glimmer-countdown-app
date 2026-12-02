@@ -33,7 +33,13 @@ $scenarioNames = @(
 )
 
 if ($Scenario -eq 'all') {
-    $pwshName = if ($isWindowsHost) { 'pwsh.exe' } else { 'pwsh' }
+    $pwshName = if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        'powershell.exe'
+    } elseif ($isWindowsHost) {
+        'pwsh.exe'
+    } else {
+        'pwsh'
+    }
     $pwsh = Join-Path $PSHOME $pwshName
     foreach ($scenarioName in $scenarioNames) {
         & $pwsh -NoProfile -File $PSCommandPath -Scenario $scenarioName
@@ -86,6 +92,12 @@ function Assert-NoRemoteCalls {
     Assert-Condition ($script:Mock.PublishPatches -eq 0) 'local preflight failure attempted publication'
 }
 
+function Write-Utf8NoBom {
+    param([string]$Path, [string]$Value)
+
+    [System.IO.File]::WriteAllText($Path, "$Value`n", [System.Text.UTF8Encoding]::new($false))
+}
+
 $sourceRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $fixtureRoot = Join-Path (
     [System.IO.Path]::GetTempPath()
@@ -115,8 +127,8 @@ try {
     $null = New-Item -ItemType Directory -Path $fixtureBuildTools -Force
     Copy-Item (Join-Path $sourceRoot 'scripts/publish-release.ps1') $publisherPath
     # Keep the fixture independent from the app's current release version.
-    Set-Content (Join-Path $fixtureRoot 'gradle.properties') "VERSION_CODE=23`nVERSION_NAME=4.0" -Encoding utf8NoBOM
-    Set-Content (Join-Path $fixtureRoot 'CHANGELOG.md') "## [4.0]`n`nMock release notes." -Encoding utf8NoBOM
+    Write-Utf8NoBom (Join-Path $fixtureRoot 'gradle.properties') "VERSION_CODE=23`nVERSION_NAME=4.0"
+    Write-Utf8NoBom (Join-Path $fixtureRoot 'CHANGELOG.md') "## [4.0]`n`nMock release notes."
     [System.IO.File]::WriteAllBytes(
         $apkPath,
         [System.Text.Encoding]::UTF8.GetBytes('mock signed Direct APK')
@@ -143,10 +155,7 @@ try {
         )
         elementType = 'File'
     }
-    Set-Content `
-        -LiteralPath $fixtureMetadataPath `
-        -Value ($metadata | ConvertTo-Json -Depth 6) `
-        -Encoding utf8NoBOM
+    Write-Utf8NoBom -Path $fixtureMetadataPath -Value ($metadata | ConvertTo-Json -Depth 6)
 
     $signerLabel = if ($Scenario -eq 'success') { 'Signer #1' } else { 'V2 Signer:' }
     $apksignerScript = if ($isWindowsHost) {
@@ -162,7 +171,7 @@ echo '$signerLabel certificate SHA-256 digest: $certificateSha256'
 exit 0
 "@
     }
-    Set-Content -LiteralPath $apksignerPath -Value $apksignerScript -Encoding utf8NoBOM
+    Write-Utf8NoBom -Path $apksignerPath -Value $apksignerScript
 
     $aaptPackage = if ($Scenario -eq 'apk-identity-invalid') {
         'com.example.timeapk.play'
@@ -195,11 +204,11 @@ exit 0
         } | Where-Object { Test-Path $_ -PathType Leaf } | Select-Object -First 1
         if ($null -eq $compiler) { throw 'The Windows mock requires the system .NET Framework C# compiler.' }
         $aaptSourcePath = Join-Path $fixtureBuildTools 'MockAapt.cs'
-        Set-Content -LiteralPath $aaptSourcePath -Value $aaptScript -Encoding utf8NoBOM
+        Write-Utf8NoBom -Path $aaptSourcePath -Value $aaptScript
         & $compiler /nologo /target:exe "/out:$aaptPath" $aaptSourcePath
         if ($LASTEXITCODE -ne 0) { throw 'Unable to compile the mock aapt executable.' }
     } else {
-        Set-Content -LiteralPath $aaptPath -Value $aaptScript -Encoding utf8NoBOM
+        Write-Utf8NoBom -Path $aaptPath -Value $aaptScript
         & /bin/chmod +x $apksignerPath
         if ($LASTEXITCODE -ne 0) {
             throw 'Unable to make the mock apksigner executable.'

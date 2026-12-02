@@ -2,8 +2,10 @@ package com.example.timeapk.widget
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -11,12 +13,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 internal val Context.widgetConfigDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "widget_preferences"
+    name = "widget_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
 )
 
 private val WIDGET_DEFAULT_CONFIG_JSON = stringPreferencesKey("widget_default_config_json")
 private val WIDGET_INSTANCE_CONFIGS_JSON = stringPreferencesKey("widget_instance_configs_json")
 private val SINGLE_EVENT_SELECTIONS_JSON = stringPreferencesKey("single_event_widget_selections_json")
+private val SINGLE_EVENT_APPEARANCES_JSON = stringPreferencesKey("single_event_widget_appearances_json")
 
 internal fun decodeSingleEventSelections(raw: String?): Map<Int, Int> {
     if (raw.isNullOrBlank()) return emptyMap()
@@ -76,8 +80,21 @@ class WidgetConfigRepository(private val context: Context) {
     }
 
     suspend fun setAllInstanceConfigs(configs: Map<Int, WidgetConfig>) {
+        val sanitized = configs.mapValues { (_, config) -> config.sanitize() }
         context.widgetConfigDataStore.edit { prefs ->
-            prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(configs)
+            // Migrate any single-event appearances previously stored in WIDGET_INSTANCE_CONFIGS_JSON.
+            val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
+            if (selections.isNotEmpty()) {
+                val legacyConfigs = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+                val migratedSingleAppearances = legacyConfigs.filterKeys { it in selections && it !in sanitized }
+                if (migratedSingleAppearances.isNotEmpty()) {
+                    val existingAppearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+                    prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(
+                        migratedSingleAppearances + existingAppearances
+                    )
+                }
+            }
+            prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(sanitized)
         }
     }
 
@@ -90,22 +107,42 @@ class WidgetConfigRepository(private val context: Context) {
 
     internal suspend fun getSingleEventConfiguration(appWidgetId: Int): SingleEventWidgetConfiguration {
         val prefs = context.widgetConfigDataStore.data.first()
+        val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+        val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
         return SingleEventWidgetConfiguration(
             selection = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])[appWidgetId]
                 ?: SINGLE_EVENT_FOLLOW_NEAREST,
-            appearance = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])[appWidgetId]
+            appearance = appearances[appWidgetId] ?: legacyInstances[appWidgetId]
         )
+    }
+
+    internal suspend fun getAllSingleEventConfigurations(): Map<Int, SingleEventWidgetConfiguration> {
+        val prefs = context.widgetConfigDataStore.data.first()
+        val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
+        val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+        val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+        val ids = selections.keys + appearances.keys
+        return ids.associateWith { widgetId ->
+            SingleEventWidgetConfiguration(
+                selection = selections[widgetId] ?: SINGLE_EVENT_FOLLOW_NEAREST,
+                appearance = appearances[widgetId] ?: legacyInstances[widgetId]
+            )
+        }
     }
 
     internal suspend fun setSingleEventConfiguration(appWidgetId: Int, configuration: SingleEventWidgetConfiguration) {
         context.widgetConfigDataStore.edit { prefs ->
             val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
-            val configs = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+            val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+            val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
             prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(selections + (appWidgetId to configuration.selection))
             val appearance = configuration.appearance
-            prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(
-                if (appearance == null) configs - appWidgetId else configs + (appWidgetId to appearance.sanitize())
+            prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(
+                if (appearance == null) appearances - appWidgetId else appearances + (appWidgetId to appearance.sanitize())
             )
+            if (appWidgetId in legacyInstances) {
+                prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(legacyInstances - appWidgetId)
+            }
         }
     }
 
@@ -120,9 +157,14 @@ class WidgetConfigRepository(private val context: Context) {
         context.widgetConfigDataStore.edit { prefs ->
             val current = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
             prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(current - appWidgetId)
-            prefs[WIDGET_INSTANCE_CONFIGS_JSON] = removeWidgetInstanceConfig(
-                prefs[WIDGET_INSTANCE_CONFIGS_JSON], appWidgetId
-            )
+            val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+            if (appWidgetId in appearances) {
+                prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(appearances - appWidgetId)
+            }
+            val legacy = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+            if (appWidgetId in legacy) {
+                prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(legacy - appWidgetId)
+            }
         }
     }
 
@@ -132,6 +174,31 @@ class WidgetConfigRepository(private val context: Context) {
                 prefs[WIDGET_INSTANCE_CONFIGS_JSON],
                 appWidgetId
             )
+        }
+    }
+
+    suspend fun pruneOrphanedWidgets(activeListIds: Set<Int>, activeSingleIds: Set<Int>) {
+        context.widgetConfigDataStore.edit { prefs ->
+            val listInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+            // Preserve legacy single-event appearances until migrated or orphaned.
+            val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
+            val keptInstances = listInstances.filterKeys { id ->
+                id in activeListIds || (id in activeSingleIds && id in selections)
+            }
+            if (keptInstances.size != listInstances.size) {
+                prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(keptInstances)
+            }
+
+            val keptSelections = selections.filterKeys { it in activeSingleIds }
+            if (keptSelections.size != selections.size) {
+                prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(keptSelections)
+            }
+
+            val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+            val keptAppearances = appearances.filterKeys { it in activeSingleIds }
+            if (keptAppearances.size != appearances.size) {
+                prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(keptAppearances)
+            }
         }
     }
 }

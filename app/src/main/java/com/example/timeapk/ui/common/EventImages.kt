@@ -9,18 +9,17 @@ import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.example.timeapk.data.AppDatabase
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.runBlocking
 
 /**
  * 事件配图保存在应用私有目录 files/event_images/，数据库只记录文件名。
@@ -83,6 +82,26 @@ object EventImageStore {
         target.outputStream().use { stream ->
             stream.write(bytes)
             stream.fd.sync()
+        }
+        return name
+    }
+
+    internal fun importBackupImageFromFile(context: Context, owner: String, stagedFile: File): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(stagedFile.path, bounds)
+        require(bounds.outMimeType == "image/jpeg" &&
+            bounds.outWidth in 1..EVENT_IMAGE_MAX_EDGE_PX && bounds.outHeight in 1..EVENT_IMAGE_MAX_EDGE_PX
+        ) { "Invalid event image in backup" }
+        val dir = directory(context)
+        check(dir.isDirectory || dir.mkdirs())
+        val name = UUID.randomUUID().toString().replace("-", "") + ".jpg"
+        val target = File(dir, name)
+        check(!target.exists() && retainDraftReferences(context, owner, setOf(name))) { "Cannot protect backup image" }
+        stagedFile.inputStream().use { input ->
+            target.outputStream().use { output ->
+                input.copyTo(output)
+                output.fd.sync()
+            }
         }
         return name
     }
@@ -158,9 +177,14 @@ object EventImageStore {
 
     suspend fun delete(context: Context, name: String?) = withContext(Dispatchers.IO) {
         if (name == null) return@withContext
-        cache.evictAll()
+        val prefix = "$name@"
+        cache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { key ->
+            cache.remove(key)
+        }
         fileFor(context, name)?.delete()
     }
+
+    fun peekCachedBitmap(name: String, maxEdgePx: Int): Bitmap? = cache.get("$name@$maxEdgePx")
 
     suspend fun loadBitmap(context: Context, name: String, maxEdgePx: Int): Bitmap? = withContext(Dispatchers.IO) {
         val key = "$name@$maxEdgePx"
@@ -191,31 +215,14 @@ object EventImageStore {
      */
     private fun sweepUnreferencedImages(context: Context, referenced: Set<String>) {
         val cutoff = System.currentTimeMillis() - ORPHAN_RETENTION_MS
-        
-        // Load all known event image names from database as an absolute ground truth
-        // to prevent misdeletion if registry is missing (e.g., after backup restore).
-        // Note: This requires an EventDAO or equivalent. Need to find where event images are stored.
-        // For now, implementing protection using a placeholder, will refine after DAO check.
-        val referencedFromDb = getReferencedImagesFromDatabase(context)
-
         directory(context).listFiles()?.forEach { file ->
             if (file.isFile &&
                 GENERATED_NAME.matches(file.name) &&
                 file.name !in referenced &&
-                file.name !in referencedFromDb && // Extra protection
                 file.lastModified() < cutoff
             ) {
                 file.delete()
             }
-        }
-    }
-
-    private fun getReferencedImagesFromDatabase(context: Context): Set<String> {
-        return runBlocking {
-            AppDatabase.getDatabase(context).eventDao().getAllEvents()
-                .firstOrNull()
-                ?.mapNotNull { it.imagePath }
-                ?.toSet() ?: emptySet()
         }
     }
 
@@ -235,13 +242,17 @@ object EventImageStore {
             val factor = maxEdge.toFloat() / longest
             val width = (source.width * factor).roundToInt().coerceAtLeast(1)
             val height = (source.height * factor).roundToInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(source, width, height, true)
+            source.scale(width, height)
         } else {
             source
         }
         val matrix = orientationMatrix(orientation, scaled.width, scaled.height)
         if (matrix.isIdentity) return scaled
-        return Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true)
+        return try {
+            Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true)
+        } finally {
+            if (scaled !== source) scaled.recycle()
+        }
     }
 
     /** Handles all eight EXIF orientations, including the mirrored/transposed ones. */
@@ -285,10 +296,14 @@ object EventImageStore {
     }
 }
 
-/** 异步加载事件配图；无配图或失败时为 null。 */@Composable
+/** 异步加载事件配图；无配图或失败时为 null。 */
+@Composable
 fun rememberEventImage(name: String?, maxEdgePx: Int): ImageBitmap? {
     val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, name, maxEdgePx) {
+    val initial = remember(name, maxEdgePx) {
+        name?.let { EventImageStore.peekCachedBitmap(it, maxEdgePx)?.asImageBitmap() }
+    }
+    val bitmap by produceState<ImageBitmap?>(initialValue = initial, name, maxEdgePx) {
         value = if (name == null) null else EventImageStore.loadBitmap(context, name, maxEdgePx)?.asImageBitmap()
     }
     return bitmap

@@ -28,6 +28,7 @@ import com.example.timeapk.notifications.ExactReminderAlarms
 import com.example.timeapk.notifications.REASON_EXACT_REMINDER_PREFERENCE_CHANGED
 import com.example.timeapk.notifications.RescheduleAllWorker
 import com.example.timeapk.permissions.openExactAlarmSettings
+import com.example.timeapk.widget.WidgetDateBoundaryScheduler
 import kotlinx.coroutines.launch
 
 internal enum class ExactReminderStatus {
@@ -110,6 +111,7 @@ fun ExactReminderSettingRow(modifier: Modifier = Modifier) {
                 onCheckedChange = { checked ->
                     scope.launch {
                         app.userPrefs.setExactRemindersEnabled(checked)
+                        WidgetDateBoundaryScheduler.scheduleOrCancel(context)
                         RescheduleAllWorker.enqueue(context, REASON_EXACT_REMINDER_PREFERENCE_CHANGED)
                     }
                 }

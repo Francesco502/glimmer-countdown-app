@@ -464,6 +464,7 @@
     <string name="reminder_status_no_writable_calendar">手机系统日历里暂无可写日历</string>
     <string name="reminder_status_schedule_sync_failed">系统日程同步未完成</string>
     <string name="reminder_status_app_and_schedule_ready">提醒与系统日程已设置</string>
+    <string name="reminder_status_schedule_ready">系统日程已设置</string>
     <string name="reminder_status_app_ready">提醒已设置</string>
     <string name="reminder_status_schedule_pending">日程待同步</string>
     <string name="reminder_status_action_edit">调整</string>
@@ -637,7 +638,9 @@
     <string name="archive_restore">恢复到首页</string>
     <string name="archive_event">收入往事匣</string>
     <string name="home_event_actions">日期操作</string>
-    <string name="reminder_lead_selection_count">已选 %1$d/%2$d</string>
+    <plurals name="reminder_lead_selection_count">
+        <item quantity="other">已选 %1$d/%2$d</item>
+    </plurals>
     <string name="detail_recent_dates">近期节点</string>
     <string name="event_theme_color_summary">详情与分享笺主题色</string>
     <string name="update_auto_check">启动时自动检查更新</string>
@@ -654,8 +657,10 @@
     <string name="single_widget_select_event">选择日子</string>
     <string name="single_widget_follow_appearance">外观跟随默认设置</string>
     <string name="single_widget_search">搜索日子</string>
+    <string name="single_widget_missing_target_notice">原选择的日子已删除或归档，当前将跟随最近的日子</string>
     <string name="shortcut_add_date">新建日期</string>
     <string name="shortcut_open_calendar">打开月历</string>
+    <string name="shortcut_event_unavailable">这个日子已删除或归档</string>
     <string name="settings_calendar_none_available">无可写日历</string>
     <string name="settings_section_reminder_timing">%1$s · %2$s</string>
     <string name="lunar_short">农历%1$d月%2$d日</string>

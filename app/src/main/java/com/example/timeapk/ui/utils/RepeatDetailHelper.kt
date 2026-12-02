@@ -63,7 +63,10 @@ fun formatLunarMonthDay(date: LocalDate, context: Context? = null): String? {
 }
 
 fun formatLunarLine(date: LocalDate, context: Context? = null): String {
-    val gz = formatGanZhiYear(date.year, context)
+    val lunarYear = runCatching {
+        Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar.year
+    }.getOrDefault(date.year)
+    val gz = formatGanZhiYear(lunarYear, context)
     val lunar = formatLunarMonthDay(date, context)
     return if (lunar != null) "$gz $lunar" else gz
 }

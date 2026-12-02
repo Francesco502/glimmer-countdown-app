@@ -469,6 +469,9 @@ class SongUiSourceConsistencyTest {
 
     private fun readSource(relative: String): String {
         if (relative == "ui/home/HomeScreen.kt") return com.example.timeapk.HomeSourceFiles.combined()
+        if (relative == "ui/settings/SettingsSubScreens.kt") return com.example.timeapk.SettingsSourceFiles.combined()
+        if (relative == "ui/detail/DetailScreen.kt") return com.example.timeapk.DetailSourceFiles.combined()
+        if (relative == "ui/event/EventEntryScreen.kt") return com.example.timeapk.EventEntrySourceFiles.combined()
         val direct = File("src/main/java/com/example/timeapk/$relative")
         if (direct.exists()) {
             return direct.readText(Charsets.UTF_8)

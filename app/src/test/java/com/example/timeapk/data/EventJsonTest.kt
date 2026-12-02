@@ -88,20 +88,22 @@ class EventJsonTest {
             title = "Trip, \"Summer\"",
             date = 1771286400000,
             category = CATEGORY_OTHER,
-            note = "Line one\nLine two, \"quoted\"",
+            note = "Line one\r\nLine two, \"quoted\"",
             colorHex = "#AABBCC",
             repeatType = REPEAT_HALF_YEARLY,
             remindDaysBefore = 3,
+            remindLeadDays = "7,3,0",
             reminderTimeMinutesOfDay = 525,
             remindEnabled = true,
             syncToScheduleEnabled = false,
             createdAt = 1700000000000,
-            isLunar = false
+            isLunar = false,
+            isArchived = true
         )
 
         val expected = listOf(
-            "title,date,category,note,colorHex,repeatType,remindDaysBefore,reminderTimeMinutesOfDay,remindEnabled,syncToScheduleEnabled,createdAt,isLunar",
-            "\"Trip, \"\"Summer\"\"\",1771286400000,other,\"Line one\nLine two, \"\"quoted\"\"\",#AABBCC,half_yearly,3,525,true,false,1700000000000,false"
+            "title,date,category,note,colorHex,repeatType,remindDaysBefore,reminderTimeMinutesOfDay,remindEnabled,syncToScheduleEnabled,createdAt,isLunar,isArchived,remindLeadDays",
+            "\"Trip, \"\"Summer\"\"\",1771286400000,other,\"Line one\r\nLine two, \"\"quoted\"\"\",#AABBCC,half_yearly,3,525,true,false,1700000000000,false,true,\"7,3,0\""
         ).joinToString("\n")
 
         assertEquals(expected, listOf(event).toCsvString())

@@ -8,207 +8,26 @@ import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.example.timeapk.LocaleUtils
 import com.example.timeapk.R
 import com.example.timeapk.data.Event
 import com.example.timeapk.data.REPEAT_MONTHLY
-import com.example.timeapk.data.resolvedRemindLeadDays
-import com.example.timeapk.ui.utils.eventDateToLocalDate
 import com.example.timeapk.data.REPEAT_WEEKLY
 import com.example.timeapk.data.REPEAT_YEARLY
+import com.example.timeapk.data.resolvedRemindLeadDays
 import com.example.timeapk.data.sanitizedReminderConfig
+import com.example.timeapk.ui.utils.eventDateToLocalDate
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun isManagedReminderMetadataKind(kind: String?): Boolean {
-    return kind == null || kind == "reminder_v2" || kind == "reminder_rrule_v2"
-}
-
-internal data class ExistingReminderEntry(
-    val calendarEventId: Long,
-    val key: String?
-)
-
-internal data class ReminderDiscoveryDescriptionCandidate(
-    val calendarEventId: Long,
-    val description: String
-)
-
-internal data class ReminderDiscoveryMetadataCandidate(
-    val calendarEventId: Long,
-    val kind: String?,
-    val occurrenceEpochDay: Long?,
-    val daysLeft: Int?
-)
-
-internal sealed interface ReminderDiscoveryResult {
-    data class Success(val entries: List<ExistingReminderEntry>) : ReminderDiscoveryResult
-    data class Failure(val error: String) : ReminderDiscoveryResult
-}
-
-private fun providerDiscoveryFailureMessage(error: Throwable): String =
-    error.message
-        ?.takeIf(String::isNotBlank)
-        ?.take(180)
-        ?: "Calendar provider discovery failed"
-
-internal fun executeCalendarMetadataWrite(
-    write: () -> Boolean,
-    onPermissionFailure: (SecurityException) -> Unit,
-    onProviderFailure: (Throwable) -> Unit
-): Boolean = try {
-    write()
-} catch (permission: SecurityException) {
-    onPermissionFailure(permission)
-    false
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (t: Throwable) {
-    onProviderFailure(t)
-    false
-}
-
-internal fun discoverExistingReminderEntries(
-    readGranted: Boolean,
-    queryDescriptionCandidates: () -> List<ReminderDiscoveryDescriptionCandidate>?,
-    queryMetadataCandidates: () -> List<ReminderDiscoveryMetadataCandidate>?,
-    eventId: Int
-): ReminderDiscoveryResult {
-    if (!readGranted) {
-        return ReminderDiscoveryResult.Failure("Calendar read permission required")
-    }
-    return try {
-        val descriptions = queryDescriptionCandidates()
-            ?: return ReminderDiscoveryResult.Failure("Calendar events query returned no cursor")
-        val metadata = queryMetadataCandidates()
-            ?: return ReminderDiscoveryResult.Failure(
-                "Calendar extended-properties query returned no cursor"
-            )
-        val entries = mutableListOf<ExistingReminderEntry>()
-        descriptions.forEach { candidate ->
-            if (
-                ScheduleSyncManager.isManagedCalendarDescriptionForEvent(
-                    description = candidate.description,
-                    eventId = eventId,
-                    includeReminders = true,
-                    includeMilestones = false
-                )
-            ) {
-                entries += ExistingReminderEntry(
-                    calendarEventId = candidate.calendarEventId,
-                    key = ScheduleSyncManager.reminderKeyFromDescription(candidate.description)
-                )
-            }
-        }
-        metadata.forEach { candidate ->
-            if (entries.any { it.calendarEventId == candidate.calendarEventId }) return@forEach
-            if (!isManagedReminderMetadataKind(candidate.kind)) return@forEach
-            val key = if (candidate.occurrenceEpochDay != null && candidate.daysLeft != null) {
-                ScheduleSyncManager.buildReminderEntryKey(
-                    occurrenceEpochDay = candidate.occurrenceEpochDay,
-                    daysLeft = candidate.daysLeft,
-                    useRRule = candidate.kind == "reminder_rrule_v2"
-                )
-            } else {
-                null
-            }
-            entries += ExistingReminderEntry(candidate.calendarEventId, key)
-        }
-        ReminderDiscoveryResult.Success(entries)
-    } catch (_: SecurityException) {
-        ReminderDiscoveryResult.Failure("Calendar permission denied")
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (t: Throwable) {
-        ReminderDiscoveryResult.Failure(providerDiscoveryFailureMessage(t))
-    }
-}
-
-internal fun syncAfterReminderDiscovery(
-    event: Event,
-    lastSyncAt: Long,
-    discovery: ReminderDiscoveryResult,
-    sync: (List<ExistingReminderEntry>) -> ScheduleSyncManager.ScheduleSyncResult
-): ScheduleSyncManager.ScheduleSyncResult = when (discovery) {
-    is ReminderDiscoveryResult.Success -> sync(discovery.entries)
-    is ReminderDiscoveryResult.Failure -> ScheduleSyncManager.ScheduleSyncResult(
-        primaryScheduleEventId = event.scheduleEventId,
-        targetCalendarId = event.targetCalendarId,
-        lastSyncAt = lastSyncAt,
-        error = discovery.error
-    )
-}
-
-internal sealed interface WritableCalendarDiscoveryResult {
-    data class Success(
-        val calendars: List<ScheduleSyncManager.CalendarOption>
-    ) : WritableCalendarDiscoveryResult
-
-    data class Failure(val error: String) : WritableCalendarDiscoveryResult
-}
-
-internal fun discoverWritableCalendars(
-    queryDetailed: () -> List<ScheduleSyncManager.CalendarOption>?,
-    queryLegacy: () -> List<ScheduleSyncManager.CalendarOption>?
-): WritableCalendarDiscoveryResult {
-    return try {
-        val detailed = queryDetailed()
-            ?: return WritableCalendarDiscoveryResult.Failure(
-                "Calendar query returned no cursor"
-            )
-        if (detailed.isNotEmpty()) {
-            WritableCalendarDiscoveryResult.Success(detailed)
-        } else {
-            val legacy = queryLegacy()
-                ?: return WritableCalendarDiscoveryResult.Failure(
-                    "Calendar query returned no cursor"
-                )
-            WritableCalendarDiscoveryResult.Success(legacy)
-        }
-    } catch (_: SecurityException) {
-        WritableCalendarDiscoveryResult.Failure("Calendar permission denied")
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (t: Throwable) {
-        WritableCalendarDiscoveryResult.Failure(providerDiscoveryFailureMessage(t))
-    }
-}
-
-internal fun syncAfterWritableCalendarDiscovery(
-    event: Event,
-    preferredCalendarId: Long?,
-    lastSyncAt: Long,
-    discovery: WritableCalendarDiscoveryResult,
-    onNoWritableCalendar: () -> ScheduleSyncManager.ScheduleSyncResult,
-    onWritableCalendar: (Long) -> ScheduleSyncManager.ScheduleSyncResult
-): ScheduleSyncManager.ScheduleSyncResult = when (discovery) {
-    is WritableCalendarDiscoveryResult.Failure -> ScheduleSyncManager.ScheduleSyncResult(
-        primaryScheduleEventId = event.scheduleEventId,
-        targetCalendarId = event.targetCalendarId,
-        lastSyncAt = lastSyncAt,
-        error = discovery.error
-    )
-
-    is WritableCalendarDiscoveryResult.Success -> {
-        val writableIds = discovery.calendars.mapTo(mutableSetOf()) { it.id }
-        val resolvedCalendarId = preferredCalendarId?.takeIf { it in writableIds }
-            ?: event.targetCalendarId?.takeIf { it in writableIds }
-            ?: discovery.calendars.firstOrNull()?.id
-        if (resolvedCalendarId == null) {
-            onNoWritableCalendar()
-        } else {
-            onWritableCalendar(resolvedCalendarId)
-        }
-    }
-}
-
 object ScheduleSyncManager {
 
     internal const val ERROR_NO_WRITABLE_CALENDAR = "No writable calendar"
+    private const val QUERY_CHUNK_SIZE = 50
 
     data class CalendarOption(
         val id: Long,
@@ -238,6 +57,7 @@ object ScheduleSyncManager {
     private const val MILESTONE_MARKER_PREFIX = "[TimeAPK][Milestone]"
     private const val REMINDER_MARKER_PREFIX = "[TimeAPK][Reminder]"
     private val REMINDER_V2_SUFFIX = Regex(""":v2:occ=(-?\d+):days=(-?\d+):rr=[01]""")
+    private val REMINDER_V2_KEY_REGEX = Regex("""occ=(-?\d+):days=(-?\d+):rr=([01])""")
     private val MILESTONE_V2_SUFFIX = Regex(""":v2:trigger=(-?\d+)""")
 
     private const val META_NAME_KIND = "timeapk_kind"
@@ -287,7 +107,7 @@ object ScheduleSyncManager {
     suspend fun hasWritableCalendar(context: Context): Boolean = getWritableCalendars(context).isNotEmpty()
 
     internal fun isNoWritableCalendarError(error: String?): Boolean {
-        return error == ERROR_NO_WRITABLE_CALENDAR
+        return error?.contains(ERROR_NO_WRITABLE_CALENDAR, ignoreCase = true) == true
     }
 
     suspend fun getWritableCalendars(context: Context): List<CalendarOption> = withContext(Dispatchers.IO) {
@@ -429,119 +249,125 @@ object ScheduleSyncManager {
                             lastSyncAt = lastSyncAt,
                             discovery = discovery
                         ) { existing ->
-                        var metadataWarnings = 0
-                        val existingByKey = existing.mapNotNull { entry ->
-                            entry.key?.let { key -> key to entry.calendarEventId }
-                        }.toMap()
-                        val allExistingIds = existing.map { it.calendarEventId }.toMutableSet()
-                        val usedIds = mutableSetOf<Long>()
-                        var primaryId: Long? = null
+                            var metadataWarnings = 0
+                            var failedEntries = 0
+                            val existingByKey = existing.mapNotNull { entry ->
+                                entry.key?.let { key -> key to entry }
+                            }.toMap()
+                            val allExistingIds = existing.map { it.calendarEventId }.toMutableSet()
+                            val usedIds = mutableSetOf<Long>()
+                            var primaryId: Long? = null
 
-                        expectedEntries.sortedBy { it.triggerAtMillis }.forEach { entry ->
-                            val values = ContentValues().apply {
-                                put(CalendarContract.Events.DTSTART, entry.triggerAtMillis)
-                                put(CalendarContract.Events.DTEND, entry.triggerAtMillis + 60 * 60 * 1000L)
-                                put(CalendarContract.Events.TITLE, entry.title)
-                                put(CalendarContract.Events.DESCRIPTION, buildMarkedDescription(entry.marker, entry.note))
-                                put(CalendarContract.Events.CALENDAR_ID, targetCalendarId)
-                                put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
-                                if (entry.useRRule) {
-                                    put(CalendarContract.Events.RRULE, buildRRuleForEvent(sanitizedEvent))
+                            expectedEntries.sortedBy { it.triggerAtMillis }.forEach { entry ->
+                                val rrule = if (entry.useRRule) buildRRuleForEvent(sanitizedEvent) else null
+                                val values = ContentValues().apply {
+                                    applyCalendarEventTiming(entry.triggerAtMillis, rrule)
+                                    put(CalendarContract.Events.TITLE, entry.title)
+                                    put(CalendarContract.Events.DESCRIPTION, buildMarkedDescription(entry.marker, entry.note))
+                                    put(CalendarContract.Events.CALENDAR_ID, targetCalendarId)
+                                    put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+                                }
+
+                                val existingEntry = existingByKey[entry.key]
+                                val sameCalendar = existingEntry != null &&
+                                    (existingEntry.calendarId == null || existingEntry.calendarId == targetCalendarId)
+                                val eventId = if (
+                                    sameCalendar &&
+                                    updateEventAndReminder(context, existingEntry.calendarEventId, values)
+                                ) {
+                                    existingEntry.calendarEventId
                                 } else {
-                                    putNull(CalendarContract.Events.RRULE)
+                                    insertEventAndReminder(context, values)
                                 }
-                            }
 
-                            val existingId = existingByKey[entry.key]
-                            val eventId = if (
-                                existingId != null &&
-                                updateEventAndReminder(context, existingId, values)
-                            ) {
-                                existingId
-                            } else {
-                                insertEventAndReminder(context, values)
-                            }
-
-                            if (eventId != null) {
-                                val metadataSaved = upsertExtendedProperties(
-                                    context = context,
-                                    eventId = eventId,
-                                    properties = mapOf(
-                                        META_NAME_KIND to if (entry.useRRule) META_KIND_REMINDER_RRULE else META_KIND_REMINDER,
-                                        META_NAME_EVENT_ID to sanitizedEvent.id.toString(),
-                                        META_NAME_OCC_EPOCH_DAY to entry.occurrenceEpochDay.toString(),
-                                        META_NAME_DAYS_LEFT to entry.daysLeft.toString(),
-                                        META_NAME_SCHEMA_VERSION to META_SCHEMA_VERSION
+                                if (eventId != null) {
+                                    val metadataSaved = upsertExtendedProperties(
+                                        context = context,
+                                        eventId = eventId,
+                                        properties = mapOf(
+                                            META_NAME_KIND to if (entry.useRRule) META_KIND_REMINDER_RRULE else META_KIND_REMINDER,
+                                            META_NAME_EVENT_ID to sanitizedEvent.id.toString(),
+                                            META_NAME_OCC_EPOCH_DAY to entry.occurrenceEpochDay.toString(),
+                                            META_NAME_DAYS_LEFT to entry.daysLeft.toString(),
+                                            META_NAME_SCHEMA_VERSION to META_SCHEMA_VERSION
+                                        )
                                     )
-                                )
-                                if (!metadataSaved) {
-                                    metadataWarnings += 1
-                                }
-                                usedIds += eventId
-                                if (primaryId == null) {
-                                    primaryId = eventId
+                                    if (!metadataSaved) {
+                                        metadataWarnings += 1
+                                    }
+                                    usedIds += eventId
+                                    if (primaryId == null) {
+                                        primaryId = eventId
+                                    }
+                                } else {
+                                    failedEntries += 1
                                 }
                             }
-                        }
 
-                        val cleanupResult = cleanupReminderSeriesEntries(
-                            expectedEntriesPresent = expectedEntries.isNotEmpty(),
-                            staleIds = allExistingIds - usedIds,
-                            cleanupWholeSeries = {
-                                removeReminderSeriesEntries(
-                                    context = context,
-                                    eventId = sanitizedEvent.id,
-                                    calendarEventId = sanitizedEvent.scheduleEventId
+                            val cleanupResult = cleanupReminderSeriesEntries(
+                                expectedEntriesPresent = expectedEntries.isNotEmpty(),
+                                staleIds = allExistingIds - usedIds,
+                                cleanupWholeSeries = {
+                                    removeReminderSeriesEntries(
+                                        context = context,
+                                        eventId = sanitizedEvent.id,
+                                        calendarEventId = sanitizedEvent.scheduleEventId
+                                    )
+                                },
+                                cleanupSingleEntry = { staleId -> removeScheduleReminder(context, staleId) }
+                            )
+                            if (!cleanupResult.isSuccess) {
+                                return@syncAfterReminderDiscovery scheduleSyncResultAfterCleanup(
+                                    event = sanitizedEvent,
+                                    primaryScheduleEventId = primaryId,
+                                    targetCalendarId = targetCalendarId,
+                                    lastSyncAt = lastSyncAt,
+                                    cleanupResult = cleanupResult
                                 )
-                            },
-                            cleanupSingleEntry = { staleId -> removeScheduleReminder(context, staleId) }
-                        )
-                        if (!cleanupResult.isSuccess) {
-                            return@syncAfterReminderDiscovery scheduleSyncResultAfterCleanup(
+                            }
+                            if (metadataWarnings > 0) {
+                                Log.w(
+                                    TAG,
+                                    "Synced calendar event(s) for eventId=${sanitizedEvent.id} with $metadataWarnings extended-property warning(s); falling back to description markers"
+                                )
+                            }
+                            if (expectedEntries.isNotEmpty() && primaryId == null) {
+                                val legacyResult = tryLegacyReminderInsert(
+                                    context = context,
+                                    event = sanitizedEvent,
+                                    preferredCalendarId = preferredCalendarId,
+                                    useRRuleSync = useRRuleSync,
+                                    lastSyncAt = lastSyncAt,
+                                    reason = "Series sync produced no calendar event"
+                                )
+                                if (legacyResult != null) {
+                                    return@syncAfterReminderDiscovery legacyResult
+                                }
+                                Log.w(
+                                    TAG,
+                                    "All calendar inserts failed for eventId=${sanitizedEvent.id} on calendarId=$targetCalendarId; treating as no writable calendar"
+                                )
+                                return@syncAfterReminderDiscovery ScheduleSyncResult(
+                                    primaryScheduleEventId = null,
+                                    targetCalendarId = targetCalendarId,
+                                    lastSyncAt = lastSyncAt,
+                                    error = ERROR_NO_WRITABLE_CALENDAR
+                                )
+                            }
+
+                            val partialFailureError = if (failedEntries > 0) {
+                                "$failedEntries calendar entry sync(s) failed"
+                            } else {
+                                null
+                            }
+                            scheduleSyncResultAfterCleanup(
                                 event = sanitizedEvent,
                                 primaryScheduleEventId = primaryId,
-                                targetCalendarId = targetCalendarId,
+                                targetCalendarId = targetCalendarId.takeIf { expectedEntries.isNotEmpty() },
                                 lastSyncAt = lastSyncAt,
-                                cleanupResult = cleanupResult
+                                cleanupResult = cleanupResult,
+                                baseError = partialFailureError
                             )
-                        }
-                        if (metadataWarnings > 0) {
-                            Log.w(
-                                TAG,
-                                "Synced calendar event(s) for eventId=${sanitizedEvent.id} with $metadataWarnings extended-property warning(s); falling back to description markers"
-                            )
-                        }
-                        if (expectedEntries.isNotEmpty() && primaryId == null) {
-                            val legacyResult = tryLegacyReminderInsert(
-                                context = context,
-                                event = sanitizedEvent,
-                                preferredCalendarId = preferredCalendarId,
-                                useRRuleSync = useRRuleSync,
-                                lastSyncAt = lastSyncAt,
-                                reason = "Series sync produced no calendar event"
-                            )
-                            if (legacyResult != null) {
-                                return@syncAfterReminderDiscovery legacyResult
-                            }
-                            Log.w(
-                                TAG,
-                                "All calendar inserts failed for eventId=${sanitizedEvent.id} on calendarId=$targetCalendarId; treating as no writable calendar"
-                            )
-                            return@syncAfterReminderDiscovery ScheduleSyncResult(
-                                primaryScheduleEventId = null,
-                                targetCalendarId = targetCalendarId,
-                                lastSyncAt = lastSyncAt,
-                                error = ERROR_NO_WRITABLE_CALENDAR
-                            )
-                        }
-
-                        scheduleSyncResultAfterCleanup(
-                            event = sanitizedEvent,
-                            primaryScheduleEventId = primaryId,
-                            targetCalendarId = targetCalendarId.takeIf { expectedEntries.isNotEmpty() },
-                            lastSyncAt = lastSyncAt,
-                            cleanupResult = cleanupResult
-                        )
                         }
                     }
                 )
@@ -660,24 +486,35 @@ object ScheduleSyncManager {
         val lastSyncAt = System.currentTimeMillis()
         var providerEventMayExist = false
         return try {
-            val resolvedCalendarId = if (targetCalendarId != null) {
-                targetCalendarId
-            } else {
-                when (val discovery = loadWritableCalendars(context)) {
-                    is WritableCalendarDiscoveryResult.Success -> discovery.calendars.firstOrNull()?.id
-                    is WritableCalendarDiscoveryResult.Failure -> {
-                        return MilestoneCalendarInsertionAttempt(
-                            result = MilestoneScheduleSyncResult(
-                                scheduleEventId = null,
-                                targetCalendarId = null,
-                                lastSyncAt = lastSyncAt,
-                                error = discovery.error
-                            ),
-                            providerEventMayExist = false
-                        )
-                    }
+            if (!hasCalendarWriteAccess(context)) {
+                return MilestoneCalendarInsertionAttempt(
+                    result = MilestoneScheduleSyncResult(
+                        scheduleEventId = null,
+                        targetCalendarId = null,
+                        lastSyncAt = lastSyncAt,
+                        error = "Calendar write permission denied"
+                    ),
+                    providerEventMayExist = false
+                )
+            }
+            val writableCalendars = when (val discovery = loadWritableCalendars(context)) {
+                is WritableCalendarDiscoveryResult.Success -> discovery.calendars
+                is WritableCalendarDiscoveryResult.Failure -> {
+                    return MilestoneCalendarInsertionAttempt(
+                        result = MilestoneScheduleSyncResult(
+                            scheduleEventId = null,
+                            targetCalendarId = null,
+                            lastSyncAt = lastSyncAt,
+                            error = discovery.error
+                        ),
+                        providerEventMayExist = false
+                    )
                 }
-            } ?: return MilestoneCalendarInsertionAttempt(
+            }
+            val writableIds = writableCalendars.mapTo(mutableSetOf()) { it.id }
+            val resolvedCalendarId = targetCalendarId?.takeIf { it in writableIds }
+                ?: writableCalendars.firstOrNull()?.id
+                ?: return MilestoneCalendarInsertionAttempt(
                     result = MilestoneScheduleSyncResult(
                         scheduleEventId = null,
                         targetCalendarId = null,
@@ -689,8 +526,7 @@ object ScheduleSyncManager {
             val triggerDate = Instant.ofEpochMilli(triggerAtMillis).atZone(ZoneId.systemDefault()).toLocalDate()
             val marker = milestoneMarker(eventId, triggerDate.toEpochDay())
             val values = ContentValues().apply {
-                put(CalendarContract.Events.DTSTART, triggerAtMillis)
-                put(CalendarContract.Events.DTEND, triggerAtMillis + 60 * 60 * 1000L)
+                applyCalendarEventTiming(triggerAtMillis, null)
                 put(CalendarContract.Events.TITLE, title)
                 put(CalendarContract.Events.DESCRIPTION, buildMarkedDescription(marker, description))
                 put(CalendarContract.Events.CALENDAR_ID, resolvedCalendarId)
@@ -1050,16 +886,18 @@ object ScheduleSyncManager {
                 if (includeReminders) add(REMINDER_MARKER_PREFIX)
                 if (includeMilestones) add(MILESTONE_MARKER_PREFIX)
             }
+            val markerClause = markerPrefixes.joinToString(" OR ") { "${CalendarContract.Events.DESCRIPTION} LIKE ?" }
             val cursor = context.contentResolver.query(
                 CalendarContract.Events.CONTENT_URI,
                 arrayOf(CalendarContract.Events._ID, CalendarContract.Events.DESCRIPTION),
-                markerPrefixes.joinToString(" OR ") { "${CalendarContract.Events.DESCRIPTION} LIKE ?" },
+                "($markerClause) AND ${CalendarContract.Events.DELETED} = 0",
                 markerPrefixes.map { "$it:$eventId%" }.toTypedArray(),
                 null
             ) ?: return null
             return cursor.use {
-                val idIndex = it.getColumnIndexOrThrow(CalendarContract.Events._ID)
-                val descriptionIndex = it.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
+                val idIndex = it.getColumnIndex(CalendarContract.Events._ID)
+                val descriptionIndex = it.getColumnIndex(CalendarContract.Events.DESCRIPTION)
+                if (idIndex < 0 || descriptionIndex < 0) return@use emptyList()
                 buildList {
                     while (it.moveToNext()) {
                         add(
@@ -1082,27 +920,36 @@ object ScheduleSyncManager {
                 null
             ) ?: return null
             val candidateIds = candidateIdsCursor.use {
-                val idIndex = it.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.EVENT_ID)
+                val idIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.EVENT_ID)
+                if (idIndex < 0) return@use emptyList()
                 buildList {
                     while (it.moveToNext()) add(it.getLong(idIndex))
-                }
+                }.distinct()
             }
+            if (candidateIds.isEmpty()) return emptyList()
             val candidates = mutableListOf<CalendarCleanupMetadataCandidate>()
-            for (candidateId in candidateIds) {
+            for (chunk in candidateIds.chunked(QUERY_CHUNK_SIZE)) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                val args = chunk.map(Long::toString).toTypedArray() + META_NAME_KIND
                 val kindCursor = context.contentResolver.query(
                     CalendarContract.ExtendedProperties.CONTENT_URI,
-                    arrayOf(CalendarContract.ExtendedProperties.VALUE),
-                    "${CalendarContract.ExtendedProperties.EVENT_ID} = ? AND ${CalendarContract.ExtendedProperties.NAME} = ?",
-                    arrayOf(candidateId.toString(), META_NAME_KIND),
+                    arrayOf(
+                        CalendarContract.ExtendedProperties.EVENT_ID,
+                        CalendarContract.ExtendedProperties.VALUE
+                    ),
+                    "${CalendarContract.ExtendedProperties.EVENT_ID} IN ($placeholders) AND ${CalendarContract.ExtendedProperties.NAME} = ?",
+                    args,
                     null
                 ) ?: return null
                 kindCursor.use {
-                    val valueIndex = it.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.VALUE)
+                    val eventIdIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.EVENT_ID)
+                    val valueIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.VALUE)
+                    if (eventIdIndex < 0 || valueIndex < 0) return@use
                     while (it.moveToNext()) {
                         val kind = it.getString(valueIndex)
                         if (isManagedCalendarMetadataKind(kind, true, true)) {
                             candidates += CalendarCleanupMetadataCandidate(
-                                calendarEventId = candidateId,
+                                calendarEventId = it.getLong(eventIdIndex),
                                 kind = kind
                             )
                         }
@@ -1148,6 +995,7 @@ object ScheduleSyncManager {
         event: Event,
         useRRuleSync: Boolean
     ): List<ExpectedReminderEntry> {
+        val localizedContext = LocaleUtils.localizedContext(context)
         return buildReminderSyncPlan(
             event = event,
             useRRuleSync = useRRuleSync
@@ -1158,7 +1006,7 @@ object ScheduleSyncManager {
                 occurrenceEpochDay = entry.occurrenceEpochDay,
                 daysLeft = entry.daysLeft,
                 useRRule = entry.useRRule,
-                title = buildReminderTitle(context, event, entry.daysLeft),
+                title = buildReminderTitle(localizedContext, event, entry.daysLeft),
                 marker = reminderMarker(event.id, entry.occurrenceEpochDay, entry.daysLeft, entry.useRRule),
                 note = event.note
             )
@@ -1250,9 +1098,10 @@ object ScheduleSyncManager {
     }
 
     private fun parseReminderKeyFromMarker(marker: String): String? {
-        val occ = Regex("""occ=(-?\d+)""").find(marker)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
-        val days = Regex("""days=(-?\d+)""").find(marker)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return null
-        val rr = Regex("""rr=(\d+)""").find(marker)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val match = REMINDER_V2_KEY_REGEX.find(marker) ?: return null
+        val occ = match.groupValues[1].toLongOrNull() ?: return null
+        val days = match.groupValues[2].toIntOrNull() ?: return null
+        val rr = match.groupValues[3].toIntOrNull() ?: 0
         return buildReminderEntryKey(
             occurrenceEpochDay = occ,
             daysLeft = days,
@@ -1282,20 +1131,32 @@ object ScheduleSyncManager {
     ): List<ReminderDiscoveryDescriptionCandidate>? {
         val cursor = context.contentResolver.query(
             CalendarContract.Events.CONTENT_URI,
-            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.DESCRIPTION),
-            "${CalendarContract.Events.DESCRIPTION} LIKE ?",
+            arrayOf(
+                CalendarContract.Events._ID,
+                CalendarContract.Events.DESCRIPTION,
+                CalendarContract.Events.CALENDAR_ID
+            ),
+            "${CalendarContract.Events.DESCRIPTION} LIKE ? AND ${CalendarContract.Events.DELETED} = 0",
             arrayOf("$REMINDER_MARKER_PREFIX:$eventId%"),
             null
         ) ?: return null
         return cursor.use {
-            val idIndex = it.getColumnIndexOrThrow(CalendarContract.Events._ID)
-            val descriptionIndex = it.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
+            val idIndex = it.getColumnIndex(CalendarContract.Events._ID)
+            val descriptionIndex = it.getColumnIndex(CalendarContract.Events.DESCRIPTION)
+            val calendarIdIndex = it.getColumnIndex(CalendarContract.Events.CALENDAR_ID)
+            if (idIndex < 0 || descriptionIndex < 0) return@use emptyList()
             buildList {
                 while (it.moveToNext()) {
+                    val calId = if (calendarIdIndex >= 0 && !it.isNull(calendarIdIndex)) {
+                        it.getLong(calendarIdIndex)
+                    } else {
+                        null
+                    }
                     add(
                         ReminderDiscoveryDescriptionCandidate(
                             calendarEventId = it.getLong(idIndex),
-                            description = it.getString(descriptionIndex).orEmpty()
+                            description = it.getString(descriptionIndex).orEmpty(),
+                            calendarId = calId
                         )
                     )
                 }
@@ -1315,59 +1176,128 @@ object ScheduleSyncManager {
             null
         ) ?: return null
         val candidateIds = candidateIdsCursor.use {
-            val idIndex = it.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.EVENT_ID)
+            val idIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.EVENT_ID)
+            if (idIndex < 0) return@use emptyList()
             buildList {
                 while (it.moveToNext()) add(it.getLong(idIndex))
+            }.distinct()
+        }
+        if (candidateIds.isEmpty()) return emptyList()
+        val activeCalendarByEventId = queryActiveEventCalendarIds(context, candidateIds)
+        val activeIds = activeCalendarByEventId?.keys?.toList() ?: candidateIds
+        if (activeIds.isEmpty()) return emptyList()
+
+        val propsByEventId = linkedMapOf<Long, MutableMap<String, String>>()
+        for (chunk in activeIds.chunked(QUERY_CHUNK_SIZE)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            val propertiesCursor = context.contentResolver.query(
+                CalendarContract.ExtendedProperties.CONTENT_URI,
+                arrayOf(
+                    CalendarContract.ExtendedProperties.EVENT_ID,
+                    CalendarContract.ExtendedProperties.NAME,
+                    CalendarContract.ExtendedProperties.VALUE
+                ),
+                "${CalendarContract.ExtendedProperties.EVENT_ID} IN ($placeholders)",
+                chunk.map(Long::toString).toTypedArray(),
+                null
+            ) ?: return null
+            propertiesCursor.use {
+                val eventIdIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.EVENT_ID)
+                val nameIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.NAME)
+                val valueIndex = it.getColumnIndex(CalendarContract.ExtendedProperties.VALUE)
+                if (eventIdIndex < 0 || nameIndex < 0 || valueIndex < 0) return@use
+                while (it.moveToNext()) {
+                    val evId = it.getLong(eventIdIndex)
+                    val name = it.getString(nameIndex) ?: continue
+                    val value = it.getString(valueIndex) ?: continue
+                    propsByEventId.getOrPut(evId) { mutableMapOf() }[name] = value
+                }
             }
         }
-        return buildList {
-            for (candidateId in candidateIds) {
-                val propertiesCursor = context.contentResolver.query(
-                    CalendarContract.ExtendedProperties.CONTENT_URI,
-                    arrayOf(
-                        CalendarContract.ExtendedProperties.NAME,
-                        CalendarContract.ExtendedProperties.VALUE
-                    ),
-                    "${CalendarContract.ExtendedProperties.EVENT_ID} = ?",
-                    arrayOf(candidateId.toString()),
-                    null
-                ) ?: return null
-                val properties = propertiesCursor.use {
-                    val nameIndex = it.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.NAME)
-                    val valueIndex = it.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.VALUE)
-                    buildMap {
-                        while (it.moveToNext()) {
-                            put(it.getString(nameIndex), it.getString(valueIndex))
-                        }
+        return propsByEventId.map { (candidateId, properties) ->
+            ReminderDiscoveryMetadataCandidate(
+                calendarEventId = candidateId,
+                kind = properties[META_NAME_KIND],
+                occurrenceEpochDay = properties[META_NAME_OCC_EPOCH_DAY]?.toLongOrNull(),
+                daysLeft = properties[META_NAME_DAYS_LEFT]?.toIntOrNull(),
+                calendarId = activeCalendarByEventId?.get(candidateId)
+            )
+        }
+    }
+
+    private fun queryActiveEventCalendarIds(
+        context: Context,
+        eventIds: List<Long>
+    ): Map<Long, Long>? {
+        if (eventIds.isEmpty()) return emptyMap()
+        val result = linkedMapOf<Long, Long>()
+        for (chunk in eventIds.distinct().chunked(QUERY_CHUNK_SIZE)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            val cursor = context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.CALENDAR_ID),
+                "${CalendarContract.Events._ID} IN ($placeholders) AND ${CalendarContract.Events.DELETED} = 0",
+                chunk.map(Long::toString).toTypedArray(),
+                null
+            ) ?: return null
+            cursor.use {
+                val idIndex = it.getColumnIndex(CalendarContract.Events._ID)
+                val calIndex = it.getColumnIndex(CalendarContract.Events.CALENDAR_ID)
+                if (idIndex < 0) return@use
+                while (it.moveToNext()) {
+                    val id = it.getLong(idIndex)
+                    if (calIndex >= 0 && !it.isNull(calIndex)) {
+                        result[id] = it.getLong(calIndex)
+                    } else {
+                        result[id] = -1L
                     }
                 }
-                add(
-                    ReminderDiscoveryMetadataCandidate(
-                        calendarEventId = candidateId,
-                        kind = properties[META_NAME_KIND],
-                        occurrenceEpochDay = properties[META_NAME_OCC_EPOCH_DAY]?.toLongOrNull(),
-                        daysLeft = properties[META_NAME_DAYS_LEFT]?.toIntOrNull()
-                    )
-                )
             }
+        }
+        return result.filterValues { it >= 0L }.let { filtered ->
+            if (filtered.size == result.size) filtered else result
         }
     }
 
     private fun upsertExtendedProperties(context: Context, eventId: Long, properties: Map<String, String>): Boolean {
+        if (properties.isEmpty()) return true
         if (!hasCalendarWriteAccess(context)) return false
         return executeCalendarMetadataWrite(
             write = metadataWrite@{
-                for ((name, value) in properties) {
-                    context.contentResolver.delete(
-                        CalendarContract.ExtendedProperties.CONTENT_URI,
-                        "${CalendarContract.ExtendedProperties.EVENT_ID} = ? AND ${CalendarContract.ExtendedProperties.NAME} = ?",
-                        arrayOf(eventId.toString(), name)
-                    )
-                    val values = ContentValues().apply {
+                val names = properties.keys.toList()
+                val placeholders = names.joinToString(",") { "?" }
+                val args = arrayOf(eventId.toString(), *names.toTypedArray())
+                context.contentResolver.delete(
+                    CalendarContract.ExtendedProperties.CONTENT_URI,
+                    "${CalendarContract.ExtendedProperties.EVENT_ID} = ? AND ${CalendarContract.ExtendedProperties.NAME} IN ($placeholders)",
+                    args
+                )
+                val rows = properties.entries.map { (name, value) ->
+                    ContentValues().apply {
                         put(CalendarContract.ExtendedProperties.EVENT_ID, eventId)
                         put(CalendarContract.ExtendedProperties.NAME, name)
                         put(CalendarContract.ExtendedProperties.VALUE, value)
                     }
+                }.toTypedArray()
+                val bulkCount = try {
+                    context.contentResolver.bulkInsert(
+                        CalendarContract.ExtendedProperties.CONTENT_URI,
+                        rows
+                    )
+                } catch (_: UnsupportedOperationException) {
+                    0
+                }
+                if (bulkCount == rows.size) {
+                    return@metadataWrite true
+                }
+                if (bulkCount > 0) {
+                    context.contentResolver.delete(
+                        CalendarContract.ExtendedProperties.CONTENT_URI,
+                        "${CalendarContract.ExtendedProperties.EVENT_ID} = ? AND ${CalendarContract.ExtendedProperties.NAME} IN ($placeholders)",
+                        args
+                    )
+                }
+                for (values in rows) {
                     val inserted = context.contentResolver.insert(
                         CalendarContract.ExtendedProperties.CONTENT_URI,
                         values
@@ -1436,36 +1366,40 @@ object ScheduleSyncManager {
     }
 
     private fun buildMarkedDescription(marker: String, note: String): String {
-        return listOf(marker, note.takeIf { it.isNotBlank() }).joinToString("\n")
+        return listOfNotNull(marker, note.takeIf { it.isNotBlank() }).joinToString("\n")
     }
 
     private fun queryMilestoneIdsByExtendedProperty(context: Context): List<Long>? {
-        return context.contentResolver.query(
+        val rawIds = context.contentResolver.query(
             CalendarContract.ExtendedProperties.CONTENT_URI,
             arrayOf(CalendarContract.ExtendedProperties.EVENT_ID),
             "${CalendarContract.ExtendedProperties.NAME} = ? AND ${CalendarContract.ExtendedProperties.VALUE} = ?",
             arrayOf(META_NAME_KIND, META_KIND_MILESTONE),
             null
         )?.use { cursor ->
-            val ids = mutableListOf<Long>()
             val idIndex = cursor.getColumnIndex(CalendarContract.ExtendedProperties.EVENT_ID)
-            while (cursor.moveToNext()) {
-                ids += cursor.getLong(idIndex)
-            }
-            ids
-        }
+            if (idIndex < 0) return@use emptyList()
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(cursor.getLong(idIndex))
+                }
+            }.distinct()
+        } ?: return null
+        if (rawIds.isEmpty()) return emptyList()
+        return queryActiveEventCalendarIds(context, rawIds)?.keys?.toList()
     }
 
     private fun queryMilestoneIdsByDescription(context: Context): List<Long>? {
         return context.contentResolver.query(
             CalendarContract.Events.CONTENT_URI,
             arrayOf(CalendarContract.Events._ID),
-            "${CalendarContract.Events.DESCRIPTION} LIKE ?",
+            "${CalendarContract.Events.DESCRIPTION} LIKE ? AND ${CalendarContract.Events.DELETED} = 0",
             arrayOf("$MILESTONE_MARKER_PREFIX%"),
             null
         )?.use { cursor ->
             val ids = mutableListOf<Long>()
             val idIndex = cursor.getColumnIndex(CalendarContract.Events._ID)
+            if (idIndex < 0) return@use emptyList()
             while (cursor.moveToNext()) {
                 ids += cursor.getLong(idIndex)
             }
@@ -1474,8 +1408,7 @@ object ScheduleSyncManager {
     }
 
     private fun hasCalendarReadAccess(context: Context): Boolean {
-        return hasPermission(context, Manifest.permission.READ_CALENDAR) ||
-            hasPermission(context, Manifest.permission.WRITE_CALENDAR)
+        return hasPermission(context, Manifest.permission.READ_CALENDAR)
     }
 
     private fun hasCalendarWriteAccess(context: Context): Boolean {
@@ -1569,18 +1502,13 @@ object ScheduleSyncManager {
         var primaryId: Long? = null
 
         expectedEntries.forEach { entry ->
+            val rrule = if (entry.useRRule) buildRRuleForEvent(event) else null
             val values = ContentValues().apply {
-                put(CalendarContract.Events.DTSTART, entry.triggerAtMillis)
-                put(CalendarContract.Events.DTEND, entry.triggerAtMillis + 60 * 60 * 1000L)
+                applyCalendarEventTiming(entry.triggerAtMillis, rrule)
                 put(CalendarContract.Events.TITLE, entry.title)
                 put(CalendarContract.Events.DESCRIPTION, buildMarkedDescription(entry.marker, entry.note))
                 put(CalendarContract.Events.CALENDAR_ID, targetCalendarId)
                 put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
-                if (entry.useRRule) {
-                    put(CalendarContract.Events.RRULE, buildRRuleForEvent(event))
-                } else {
-                    putNull(CalendarContract.Events.RRULE)
-                }
             }
             val insertedId = insertEventAndReminder(context, values)
             if (primaryId == null && insertedId != null) {
@@ -1625,6 +1553,7 @@ object ScheduleSyncManager {
         val calendars = mutableListOf<CalendarOption>()
         cursor.use {
             val idIndex = cursor.getColumnIndex(CalendarContract.Calendars._ID)
+            if (idIndex < 0) return selectCalendarsForSync(calendars)
             val nameIndex = cursor.getColumnIndex(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
             val accountIndex = cursor.getColumnIndex(CalendarContract.Calendars.ACCOUNT_NAME)
             val accessIndex = cursor.getColumnIndex(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
@@ -1661,6 +1590,7 @@ object ScheduleSyncManager {
         ) ?: return null
         cursor.use {
             val idIndex = cursor.getColumnIndex(CalendarContract.Calendars._ID)
+            if (idIndex < 0) return selectCalendarsForSync(calendars)
             val accessIndex = cursor.getColumnIndex(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idIndex)

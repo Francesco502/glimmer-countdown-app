@@ -12,7 +12,9 @@ import com.example.timeapk.TimeApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.exp
@@ -52,19 +54,25 @@ fun rememberSongSoundscape(): SongSoundController {
 
 object SongSoundscape {
     private const val SampleRateHz = 22_050
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pcmCache = ConcurrentHashMap<SongSoundEffect, ShortArray>()
+    private val playMutex = Mutex()
 
     fun play(effect: SongSoundEffect, enabled: Boolean) {
         if (!enabled) return
         scope.launch {
-            runCatching {
-                playGeneratedEffect(effect)
+            if (!playMutex.tryLock()) return@launch
+            try {
+                runCatching {
+                    playGeneratedEffect(effect)
+                }
+            } finally {
+                playMutex.unlock()
             }
         }
     }
 
-    private fun playGeneratedEffect(effect: SongSoundEffect) {
+    private suspend fun playGeneratedEffect(effect: SongSoundEffect) {
         val pcm = pcmCache.getOrPut(effect) { effect.buildPcm() }
         var track: AudioTrack? = null
         try {
@@ -87,7 +95,7 @@ object SongSoundscape {
                 .build()
             track.write(pcm, 0, pcm.size)
             track.play()
-            Thread.sleep(effect.durationMs.toLong() + 36L)
+            delay(effect.durationMs.toLong() + 36L)
         } finally {
             track?.release()
         }

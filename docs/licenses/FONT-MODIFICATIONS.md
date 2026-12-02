@@ -17,6 +17,8 @@ input and output SHA-256 sums are recorded in `scripts/fonts/fonts.sha256`.
   variable `wght` axis is kept; the app pins 300 / 400 / 500 / 600 via `FontVariation`.
 - Glimmer Xiaowei (display only): reduced to `scripts/fonts/glimmer-xiaowei-charset.txt`
   (GB2312 level-1 hanzi only, plus the same non-hanzi, string-resource and lunar sets).
+  Since upstream ZCOOL XiaoWei omits `U+00B7` (`·`) and `U+2010` (`‐`), their cmap entries
+  are aliased to XiaoWei's own `U+2022` (`•`) and `U+002D` (`-`) glyphs respectively.
   Missing characters fall back to the system font.
 - Hinting instructions, vertical metrics (`vhea`/`vmtx`) and `DSIG` removed; glyph names dropped.
 - Font names (name IDs 1, 2, 3, 4, 6, 16, 17, and named-instance PostScript names) changed

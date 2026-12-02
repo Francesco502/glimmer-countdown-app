@@ -40,7 +40,6 @@ private val HOME_DISPLAY_MODE = intPreferencesKey("home_display_mode")
 private val HOME_DENSITY_MODE = intPreferencesKey("home_density_mode")
 private val FONT_PRESET = intPreferencesKey("font_preset")
 private val APP_BASE_FONT_SCALE = floatPreferencesKey("app_base_font_scale")
-private val WIDGET_FONT_SCALE = floatPreferencesKey("widget_font_scale")
 private val CUSTOM_BACKGROUND_HEX = stringPreferencesKey("custom_background_hex")
 private val CUSTOM_SURFACE_HEX = stringPreferencesKey("custom_surface_hex")
 private val CUSTOM_PRIMARY_HEX = stringPreferencesKey("custom_primary_hex")
@@ -87,8 +86,6 @@ internal fun resolveFilterCategoryId(storedId: String?, legacyFilterType: Int?):
 
 private const val APP_BASE_FONT_SCALE_MIN = 0.85f
 private const val APP_BASE_FONT_SCALE_MAX = 1.30f
-private const val WIDGET_FONT_SCALE_MIN = 0.85f
-private const val WIDGET_FONT_SCALE_MAX = 1.60f
 
 const val THEME_FOLLOW_SYSTEM = 0
 const val THEME_LIGHT = 1
@@ -157,6 +154,13 @@ internal fun encodePinnedEventIds(ids: List<Int>): String = JSONArray(ids.distin
 
 class UserPreferencesRepository(private val context: Context) {
     internal val automaticUpdateSettings = context.dataStore.data.map { it.automaticUpdateSettings() }
+
+    internal suspend fun canRunAutomaticUpdateCheck(now: Long): Boolean =
+        automaticUpdateSettings.first().canCheck(now)
+
+    internal suspend fun recordAutomaticUpdateCheck(now: Long) {
+        context.dataStore.edit { it[LAST_AUTO_UPDATE_CHECK_AT] = now }
+    }
 
     internal suspend fun claimAutomaticUpdateCheck(now: Long): Boolean {
         var claimed = false
@@ -235,9 +239,6 @@ class UserPreferencesRepository(private val context: Context) {
     }
     val appBaseFontScaleFlow: Flow<Float> = context.dataStore.data.map {
         sanitizeAppBaseFontScale(it[APP_BASE_FONT_SCALE] ?: 1f)
-    }
-    val widgetFontScaleFlow: Flow<Float> = context.dataStore.data.map {
-        sanitizeWidgetFontScale(it[WIDGET_FONT_SCALE] ?: 1f)
     }
     val customBackgroundHexFlow: Flow<String?> = context.dataStore.data.map { it[CUSTOM_BACKGROUND_HEX].takeIf { s -> !s.isNullOrBlank() } }
     val customSurfaceHexFlow: Flow<String?> = context.dataStore.data.map { it[CUSTOM_SURFACE_HEX].takeIf { s -> !s.isNullOrBlank() } }
@@ -375,10 +376,6 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[APP_BASE_FONT_SCALE] = sanitizeAppBaseFontScale(scale) }
     }
 
-    suspend fun setWidgetFontScale(scale: Float) {
-        context.dataStore.edit { it[WIDGET_FONT_SCALE] = sanitizeWidgetFontScale(scale) }
-    }
-
     suspend fun setCustomBackgroundHex(hex: String?) {
         context.dataStore.edit { it[CUSTOM_BACKGROUND_HEX] = hex ?: "" }
     }
@@ -442,7 +439,10 @@ class UserPreferencesRepository(private val context: Context) {
             pinned = parsePinnedEventIds(prefs[PINNED_EVENT_IDS_JSON].orEmpty()),
             customOrder = parseCustomEventOrder(prefs[CUSTOM_EVENT_ORDER_JSON].orEmpty()),
             milestones = parseMilestonesJson(prefs[CUSTOM_MILESTONES_JSON]),
-            sortType = prefs[SORT_TYPE] ?: 2
+            sortType = resolveHomeSortPreference(
+                storedSortType = prefs[SORT_TYPE],
+                hasMigratedToCustomSort = prefs[HAS_MIGRATED_HOME_SORT_TO_CUSTOM] ?: false
+            )
         )
     }
 
@@ -458,10 +458,12 @@ class UserPreferencesRepository(private val context: Context) {
                 parseCustomEventOrder(prefs[CUSTOM_EVENT_ORDER_JSON].orEmpty())
             val milestones = ordering.milestones +
                 if (mergeMilestones) parseMilestonesJson(prefs[CUSTOM_MILESTONES_JSON]) else emptyList()
+            val sortUpdate = resolveHomeSortSelectionUpdate(ordering.sortType)
             prefs[PINNED_EVENT_IDS_JSON] = encodePinnedEventIds(pinned.distinct())
             prefs[CUSTOM_EVENT_ORDER_JSON] = JSONArray(customOrder.distinct()).toString()
             prefs[CUSTOM_MILESTONES_JSON] = JSONArray(milestones.distinct().sorted()).toString()
-            prefs[SORT_TYPE] = ordering.sortType
+            prefs[SORT_TYPE] = sortUpdate.sortType
+            prefs[HAS_MIGRATED_HOME_SORT_TO_CUSTOM] = sortUpdate.hasMigratedToCustomSort
         }
     }
 
@@ -546,9 +548,5 @@ class UserPreferencesRepository(private val context: Context) {
 
     private fun sanitizeAppBaseFontScale(scale: Float): Float {
         return scale.coerceIn(APP_BASE_FONT_SCALE_MIN, APP_BASE_FONT_SCALE_MAX)
-    }
-
-    private fun sanitizeWidgetFontScale(scale: Float): Float {
-        return scale.coerceIn(WIDGET_FONT_SCALE_MIN, WIDGET_FONT_SCALE_MAX)
     }
 }
