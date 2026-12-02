@@ -82,6 +82,7 @@ class WidgetOrderingRefreshArchitectureTest {
             "override fun onUpdate(",
             "override fun onAppWidgetOptionsChanged(",
             "override fun onDeleted(",
+            "override fun onRestored(",
             "override fun onDisabled("
         ).forEach { callback ->
             val section = provider.substringAfter(callback).substringBefore("override fun", provider.substringAfter(callback))
@@ -118,7 +119,10 @@ class WidgetOrderingRefreshArchitectureTest {
 
         assertFalse(provider.contains("runBlocking"))
         assertFalse(resolver.contains("runBlocking"))
-        assertEquals(4, provider.windowed("goAsync()".length).count { it == "goAsync()" })
+        assertEquals(5, provider.windowed("goAsync()".length).count { it == "goAsync()" })
+        val onRestored = provider.substringAfter("override fun onRestored(").substringBefore("override fun onDisabled(")
+        assertTrue(onRestored.contains("finally {"))
+        assertTrue(onRestored.substringAfter("finally {").contains("pending.finish()"))
         val launchRefresh = provider.substringAfter("private fun launchRefresh(")
             .substringBefore("internal fun buildWidgetRemoteViews(")
         val nullApplicationPath = launchRefresh.substringAfter("if (app == null) {").substringBefore("app.launchAppTask")

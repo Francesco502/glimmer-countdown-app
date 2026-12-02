@@ -38,4 +38,16 @@ class LocaleMirrorMigrationDecisionTest {
             resolveLocaleMirrorMigration(storedMode = LANG_ZH, mirroredMode = LANG_ZH)
         )
     }
+
+    @Test
+    fun systemPerAppLocale_takesPrecedenceOverStaleStoredModeWithoutRecreate() {
+        assertEquals(
+            LocaleMirrorMigrationDecision(writeMirror = true, recreateActivity = false),
+            resolveLocaleMirrorMigration(storedMode = LANG_ZH, mirroredMode = LANG_ZH, platformMode = LANG_EN)
+        )
+        assertEquals(
+            LocaleMirrorMigrationDecision(writeMirror = false, recreateActivity = false),
+            resolveLocaleMirrorMigration(storedMode = LANG_ZH, mirroredMode = LANG_EN, platformMode = LANG_EN)
+        )
+    }
 }

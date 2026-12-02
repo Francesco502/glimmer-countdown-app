@@ -127,7 +127,11 @@ class ScheduleSyncManagerTest {
 
     @Test
     fun managedCalendarCleanup_combinesExactSourcesAndDeduplicatesDeletes() {
-        val gateway = populatedCleanupGateway()
+        val gateway = populatedCleanupGateway().apply {
+            cachedEventCandidates[100L] = listOf(
+                CalendarCleanupDescriptionCandidate(100L, "[TimeAPK][Reminder]:1\nlegacy synced copy")
+            )
+        }
 
         val result = ScheduleSyncManager.removeManagedCalendarEntries(gateway, 1, 100L)
 
@@ -137,6 +141,42 @@ class ScheduleSyncManagerTest {
         assertFalse(gateway.deleted.contains(108L))
         assertFalse(gateway.deleted.contains(110L))
         assertFalse(gateway.deleted.contains(111L))
+    }
+
+    @Test
+    fun managedCalendarCleanup_neverDeletesUnverifiedCachedScheduleEventId() {
+        val gateway = FakeCalendarCleanupGateway(
+            descriptions = emptyList(),
+            metadata = emptyList()
+        ).apply {
+            cachedEventCandidates[42L] = listOf(
+                CalendarCleanupDescriptionCandidate(42L, "Dentist appointment"),
+                CalendarCleanupDescriptionCandidate(42L, "[TimeAPK][Reminder]:2:v2:occ=42:days=0:rr=0")
+            )
+        }
+
+        val result = ScheduleSyncManager.removeManagedCalendarEntries(gateway, 1, 42L)
+
+        assertEquals(CalendarCleanupResult.RemovedOrNotPresent, result)
+        assertTrue(gateway.deleted.isEmpty())
+    }
+
+    @Test
+    fun managedCalendarCleanup_cachedEventQueryFailureReturnsProviderFailure() {
+        val gateway = FakeCalendarCleanupGateway(
+            descriptions = emptyList(),
+            metadata = emptyList()
+        ).apply {
+            cachedEventCandidates[42L] = null
+        }
+
+        val result = ScheduleSyncManager.removeManagedCalendarEntries(gateway, 1, 42L)
+
+        assertEquals(
+            CalendarCleanupResult.ProviderFailure("Calendar event 42 query returned no cursor"),
+            result
+        )
+        assertTrue(gateway.deleted.isEmpty())
     }
 
     @Test
@@ -631,6 +671,91 @@ class ScheduleSyncManagerTest {
         )
     }
 
+    @Test
+    fun crossCalendarPartialFailure_preservesFailedOldEntryAndReportsRetryableError() {
+        val event = ownedCalendarEvent()
+        val deletedIds = mutableListOf<Long>()
+        val result = reconcileReminderSeriesEntries(
+            event = event,
+            targetCalendarId = 8L,
+            expectedEntries = listOf(
+                ReconciledReminderEntryInput("42:3:0", 100L),
+                ReconciledReminderEntryInput("42:0:0", 200L)
+            ),
+            existingEntries = listOf(
+                ExistingReminderEntry(calendarEventId = 183L, key = "42:3:0", calendarId = 5L),
+                ExistingReminderEntry(calendarEventId = 184L, key = "42:0:0", calendarId = 5L)
+            ),
+            lastSyncAt = 999L,
+            upsertEntry = { entry, reusableSameCalendarId ->
+                org.junit.Assert.assertNull(reusableSameCalendarId)
+                if (entry.key == "42:3:0") 301L else null
+            },
+            cleanupSeries = { expectedPresent, staleIds ->
+                assertTrue(expectedPresent)
+                deletedIds.addAll(staleIds)
+                CalendarCleanupResult.RemovedOrNotPresent
+            },
+            onAllNewEntriesFailedWithoutPreservedExisting = { error("Should not run legacy fallback") }
+        )
+
+        assertEquals(listOf(183L), deletedIds)
+        assertFalse(184L in deletedIds)
+        assertEquals(301L, result.primaryScheduleEventId)
+        assertEquals(8L, result.targetCalendarId)
+        assertEquals("1 calendar entry sync(s) failed", result.error)
+    }
+
+    @Test
+    fun crossCalendarFullFailure_preservesAllOldEntriesWithoutLegacyWipe() {
+        val event = ownedCalendarEvent()
+        val deletedIds = mutableListOf<Long>()
+        var legacyCalled = false
+        val result = reconcileReminderSeriesEntries(
+            event = event,
+            targetCalendarId = 8L,
+            expectedEntries = listOf(
+                ReconciledReminderEntryInput("42:3:0", 100L),
+                ReconciledReminderEntryInput("42:0:0", 200L)
+            ),
+            existingEntries = listOf(
+                ExistingReminderEntry(calendarEventId = 183L, key = "42:3:0", calendarId = 5L),
+                ExistingReminderEntry(calendarEventId = 184L, key = "42:0:0", calendarId = 5L)
+            ),
+            lastSyncAt = 999L,
+            upsertEntry = { _, _ -> null },
+            cleanupSeries = { _, staleIds ->
+                deletedIds.addAll(staleIds)
+                CalendarCleanupResult.RemovedOrNotPresent
+            },
+            onAllNewEntriesFailedWithoutPreservedExisting = {
+                legacyCalled = true
+                error("Should not wipe old entries when preserved entries exist")
+            }
+        )
+
+        assertFalse(legacyCalled)
+        assertTrue(deletedIds.isEmpty())
+        assertEquals(183L, result.primaryScheduleEventId)
+        assertEquals(5L, result.targetCalendarId)
+        assertEquals("2 calendar entry sync(s) failed", result.error)
+    }
+
+    @Test
+    fun legacyInsertOutcome_partialFailureReportsErrorInsteadOfSuccess() {
+        val result = scheduleSyncResultAfterLegacyInsert(
+            event = ownedCalendarEvent(),
+            targetCalendarId = 8L,
+            lastSyncAt = 777L,
+            outcome = LegacyReminderInsertOutcome(insertedIds = listOf(401L), failedCount = 1),
+            cleanupResult = CalendarCleanupResult.RemovedOrNotPresent
+        )
+
+        assertEquals(401L, result?.primaryScheduleEventId)
+        assertEquals(8L, result?.targetCalendarId)
+        assertEquals("1 calendar entry sync(s) failed", result?.error)
+    }
+
     private fun ownedCalendarEvent() = Event(
         id = 1,
         title = "owned",
@@ -651,6 +776,7 @@ class ScheduleSyncManagerTest {
         var metadataQueryCount = 0
         var descriptionFailure: Exception? = null
         var metadataFailure: Exception? = null
+        val cachedEventCandidates = mutableMapOf<Long, List<CalendarCleanupDescriptionCandidate>?>()
         val deleteFailures = mutableMapOf<Long, ArrayDeque<Exception>>()
         val deleteAttempts = mutableListOf<Long>()
         val deleted = mutableListOf<Long>()
@@ -674,6 +800,14 @@ class ScheduleSyncManagerTest {
             metadataQueryCount += 1
             metadataFailure?.let { throw it }
             return metadata
+        }
+
+        override fun queryCachedEventCandidate(calendarEventId: Long): List<CalendarCleanupDescriptionCandidate>? {
+            return if (calendarEventId in cachedEventCandidates) {
+                cachedEventCandidates[calendarEventId]
+            } else {
+                emptyList()
+            }
         }
 
         override fun deleteEvent(calendarEventId: Long) {

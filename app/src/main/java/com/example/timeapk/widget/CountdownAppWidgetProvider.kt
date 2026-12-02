@@ -274,6 +274,32 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onRestored(context: Context, oldWidgetIds: IntArray?, newWidgetIds: IntArray?) {
+        super.onRestored(context, oldWidgetIds, newWidgetIds)
+        WidgetDateBoundaryScheduler.scheduleOrCancel(context)
+        val pending = goAsync()
+        val app = context.applicationContext as? TimeApplication
+        if (app == null) {
+            pending.finish()
+            return
+        }
+        app.launchAppTask {
+            try {
+                withContext(Dispatchers.IO) {
+                    WidgetConfigRepository(app).remapListWidgetIds(oldWidgetIds, newWidgetIds)
+                    val validNewIds = newWidgetIds
+                        ?.filter { it != AppWidgetManager.INVALID_APPWIDGET_ID && it > 0 }
+                        ?.toIntArray()
+                    if (validNewIds != null && validNewIds.isNotEmpty()) {
+                        refreshNow(app, AppWidgetManager.getInstance(app), validNewIds)
+                    }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         WidgetDateBoundaryScheduler.scheduleOrCancel(context)

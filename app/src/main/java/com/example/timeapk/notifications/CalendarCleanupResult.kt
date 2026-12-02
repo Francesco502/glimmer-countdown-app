@@ -41,6 +41,8 @@ internal interface CalendarCleanupGateway {
 
     fun queryMetadataCandidates(eventId: Int): List<CalendarCleanupMetadataCandidate>?
 
+    fun queryCachedEventCandidate(calendarEventId: Long): List<CalendarCleanupDescriptionCandidate>? = emptyList()
+
     fun deleteEvent(calendarEventId: Long)
 }
 

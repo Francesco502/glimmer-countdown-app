@@ -100,19 +100,37 @@ class WidgetBirthdayPolicyTest {
     }
 
     @Test
-    fun missingLunarThirtiethKeepsExistingSkipYearConvention() {
-        val today = LocalDate.of(2025, 1, 29)
-        val state = birthday(LocalDate.of(2024, 4, 8), today, lunar = true)
-        val lunar = Solar.fromYmd(state.nextOccurrenceDate.year, state.nextOccurrenceDate.monthValue, state.nextOccurrenceDate.dayOfMonth).lunar
+    fun missingLunarThirtiethClampsToMonthEndAndRestoresThirtiethInFullMonth() {
+        val origin = LocalDate.of(2024, 4, 8) // Lunar 2024-02-30
+        val shortYearToday = LocalDate.of(2025, 1, 29)
+        val shortYearState = birthday(origin, shortYearToday, lunar = true)
+        val shortYearLunar = Solar.fromYmd(
+            shortYearState.nextOccurrenceDate.year,
+            shortYearState.nextOccurrenceDate.monthValue,
+            shortYearState.nextOccurrenceDate.dayOfMonth
+        ).lunar
 
         assertTrue(runCatching { Lunar.fromYmd(2025, 2, 30) }.isFailure)
         assertTrue(runCatching { Lunar.fromYmd(2026, 2, 30) }.isFailure)
-        assertEquals(LocalDate.of(2027, 4, 6), state.nextOccurrenceDate)
-        assertEquals(2, lunar.month)
-        assertEquals(30, lunar.day)
-        assertEquals(2027, lunar.year)
-        assertEquals(ChronoUnit.DAYS.between(today, LocalDate.of(2027, 4, 6)), state.daysLeft)
-        assertEquals(DisplayModes.UNTIL_DAYS, resolve(state, DISPLAY_POLICY_AUTO))
+        assertEquals(LocalDate.of(2025, 3, 28), shortYearState.nextOccurrenceDate)
+        assertEquals(2025, shortYearLunar.year)
+        assertEquals(2, shortYearLunar.month)
+        assertEquals(29, shortYearLunar.day)
+        assertEquals(ChronoUnit.DAYS.between(shortYearToday, LocalDate.of(2025, 3, 28)), shortYearState.daysLeft)
+        assertEquals(DisplayModes.UNTIL_DAYS, resolve(shortYearState, DISPLAY_POLICY_AUTO))
+
+        val fullMonthToday = LocalDate.of(2027, 1, 29)
+        val fullMonthState = birthday(origin, fullMonthToday, lunar = true)
+        val fullMonthLunar = Solar.fromYmd(
+            fullMonthState.nextOccurrenceDate.year,
+            fullMonthState.nextOccurrenceDate.monthValue,
+            fullMonthState.nextOccurrenceDate.dayOfMonth
+        ).lunar
+        assertEquals(LocalDate.of(2027, 4, 6), fullMonthState.nextOccurrenceDate)
+        assertEquals(2027, fullMonthLunar.year)
+        assertEquals(2, fullMonthLunar.month)
+        assertEquals(30, fullMonthLunar.day)
+        assertEquals(ChronoUnit.DAYS.between(fullMonthToday, LocalDate.of(2027, 4, 6)), fullMonthState.daysLeft)
     }
 
     @Test

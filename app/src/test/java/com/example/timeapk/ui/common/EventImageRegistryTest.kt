@@ -170,4 +170,29 @@ class EventImageRegistryTest {
         assertFalse(store.cleanup { throw RuntimeException("Simulated Database Error") })
         assertTrue(image.exists())
     }
+
+    @Test
+    fun orphanSweep_protectsAgedDraftOwnedImagesAndAbortsOnCorruptMetadata() {
+        val images = temporary.newFolder("images")
+        val draftOwned = File(images, imageName).apply { writeText("draft photo") }
+        val orphaned = File(images, "b".repeat(32) + ".jpg").apply { writeText("orphan photo") }
+        val retention = 7L * 24 * 60 * 60 * 1000L
+        val metadata = File(temporary.root, "registry")
+        val store = registry(metadata, images)
+        assertTrue(store.retainDraftReferences("draft-aged", setOf(imageName)))
+
+        now += retention + 10_000L
+        assertTrue(draftOwned.setLastModified(now - retention - 5_000L))
+        assertTrue(orphaned.setLastModified(now - retention - 5_000L))
+
+        assertTrue(store.cleanup(orphanRetentionMillis = retention) { emptySet() })
+        assertTrue("Aged draft-owned image must be kept", draftOwned.exists())
+        assertFalse("Unreferenced and unregistered old file should be swept", orphaned.exists())
+
+        val secondOrphan = File(images, "c".repeat(32) + ".jpg").apply { writeText("keep on metadata error") }
+        assertTrue(secondOrphan.setLastModified(now - retention - 5_000L))
+        metadata.writeText("corrupt metadata")
+        assertFalse(registry(metadata, images).cleanup(orphanRetentionMillis = retention) { emptySet() })
+        assertTrue("Directory sweep must abort when metadata cannot be read", secondOrphan.exists())
+    }
 }

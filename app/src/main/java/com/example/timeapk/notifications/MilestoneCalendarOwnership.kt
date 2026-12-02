@@ -27,8 +27,32 @@ internal data class MilestoneOwnershipRegistryState(
     val exactEventIds: Set<Int>,
     val inflightEventIds: Set<Int>,
     val legacyScanPending: Boolean,
-    val initialized: Boolean
+    val initialized: Boolean,
+    val generation: Long = 0L,
+    val eventVersions: Map<Int, Long> = emptyMap()
 )
+
+internal fun clearObservedMilestoneOwnership(
+    current: MilestoneOwnershipRegistryState,
+    observedExactIds: Set<Int>,
+    observedInflightIds: Set<Int>,
+    observedGeneration: Long
+): MilestoneOwnershipRegistryState {
+    val remainingExact = current.exactEventIds.filterTo(linkedSetOf()) { id ->
+        id !in observedExactIds || (current.eventVersions[id] ?: 0L) > observedGeneration
+    }
+    val remainingInflight = current.inflightEventIds.filterTo(linkedSetOf()) { id ->
+        id !in observedInflightIds || (current.eventVersions[id] ?: 0L) > observedGeneration
+    }
+    val remainingVersions = current.eventVersions.filterKeys { id ->
+        id in remainingExact || id in remainingInflight
+    }
+    return current.copy(
+        exactEventIds = remainingExact,
+        inflightEventIds = remainingInflight,
+        eventVersions = remainingVersions
+    )
+}
 
 internal fun commitMilestoneOwnershipStateWithRollback(
     oldState: MilestoneOwnershipRegistryState,
@@ -108,6 +132,8 @@ internal object MilestoneCalendarOwnershipStore {
     private const val KEY_LEGACY_SCAN_PENDING = "legacy_scan_pending"
     private const val KEY_PENDING_EVENT_IDS = "pending_event_ids"
     private const val KEY_INFLIGHT_EVENT_IDS = "inflight_event_ids"
+    private const val KEY_GENERATION = "registry_generation"
+    private const val KEY_EVENT_VERSIONS = "event_versions"
     private val lock = Any()
 
     private data class InitializedPreferences(
@@ -119,9 +145,12 @@ internal object MilestoneCalendarOwnershipStore {
         val initialized = initializedPreferences(context)
         if (!initialized.isDurable) return@synchronized false
         updateRegistryState(initialized.prefs) { state ->
+            val nextGeneration = state.generation + 1L
             state.copy(
                 exactEventIds = state.exactEventIds + eventId,
-                inflightEventIds = state.inflightEventIds + eventId
+                inflightEventIds = state.inflightEventIds + eventId,
+                generation = nextGeneration,
+                eventVersions = state.eventVersions + (eventId to nextGeneration)
             )
         }
     }
@@ -132,7 +161,8 @@ internal object MilestoneCalendarOwnershipStore {
         updateRegistryState(initialized.prefs) { state ->
             state.copy(
                 exactEventIds = state.exactEventIds - eventId,
-                inflightEventIds = state.inflightEventIds - eventId
+                inflightEventIds = state.inflightEventIds - eventId,
+                eventVersions = state.eventVersions - eventId
             )
         }
     }
@@ -151,9 +181,12 @@ internal object MilestoneCalendarOwnershipStore {
         val initialized = initializedPreferences(context)
         if (!initialized.isDurable) return@synchronized false
         updateRegistryState(initialized.prefs) { state ->
+            val nextGeneration = state.generation + 1L
             state.copy(
                 exactEventIds = state.exactEventIds + eventId,
-                inflightEventIds = state.inflightEventIds + eventId
+                inflightEventIds = state.inflightEventIds + eventId,
+                generation = nextGeneration,
+                eventVersions = state.eventVersions + (eventId to nextGeneration)
             )
         }
     }
@@ -196,9 +229,11 @@ internal object MilestoneCalendarOwnershipStore {
                     val initialized = initializedPreferences(context)
                     if (!initialized.isDurable) return@synchronized false
                     updateRegistryState(initialized.prefs) {
-                        it.copy(
-                            exactEventIds = it.exactEventIds - eventId,
-                            inflightEventIds = it.inflightEventIds - eventId
+                        clearObservedMilestoneOwnership(
+                            current = it,
+                            observedExactIds = setOf(eventId),
+                            observedInflightIds = setOf(eventId),
+                            observedGeneration = state.generation
                         )
                     }
                 }
@@ -233,7 +268,12 @@ internal object MilestoneCalendarOwnershipStore {
                     val initialized = initializedPreferences(context)
                     if (!initialized.isDurable) return@synchronized false
                     updateRegistryState(initialized.prefs) {
-                        it.copy(exactEventIds = emptySet(), inflightEventIds = emptySet())
+                        clearObservedMilestoneOwnership(
+                            current = it,
+                            observedExactIds = state.exactEventIds,
+                            observedInflightIds = state.inflightEventIds,
+                            observedGeneration = state.generation
+                        )
                     }
                 }
             },
@@ -263,7 +303,8 @@ internal object MilestoneCalendarOwnershipStore {
                     updateRegistryState(initialized.prefs) {
                         it.copy(
                             exactEventIds = it.exactEventIds - eventId,
-                            inflightEventIds = it.inflightEventIds - eventId
+                            inflightEventIds = it.inflightEventIds - eventId,
+                            eventVersions = it.eventVersions - eventId
                         )
                     }
                 }
@@ -315,11 +356,23 @@ internal object MilestoneCalendarOwnershipStore {
             .orEmpty()
             .mapNotNull(String::toIntOrNull)
             .toSet()
+        val versions = prefs.getStringSet(KEY_EVENT_VERSIONS, emptySet())
+            .orEmpty()
+            .mapNotNull { entry ->
+                val parts = entry.split(':')
+                if (parts.size != 2) return@mapNotNull null
+                val id = parts[0].toIntOrNull() ?: return@mapNotNull null
+                val ver = parts[1].toLongOrNull() ?: return@mapNotNull null
+                id to ver
+            }
+            .toMap()
         return MilestoneOwnershipRegistryState(
             exactEventIds = eventIds(KEY_PENDING_EVENT_IDS),
             inflightEventIds = eventIds(KEY_INFLIGHT_EVENT_IDS),
             legacyScanPending = prefs.getBoolean(KEY_LEGACY_SCAN_PENDING, false),
-            initialized = prefs.getBoolean(KEY_INITIALIZED, false)
+            initialized = prefs.getBoolean(KEY_INITIALIZED, false),
+            generation = prefs.getLong(KEY_GENERATION, 0L),
+            eventVersions = versions
         )
     }
 
@@ -331,6 +384,7 @@ internal object MilestoneCalendarOwnershipStore {
         val editor = prefs.edit()
             .putBoolean(KEY_INITIALIZED, state.initialized)
             .putBoolean(KEY_LEGACY_SCAN_PENDING, state.legacyScanPending)
+            .putLong(KEY_GENERATION, state.generation)
         if (state.exactEventIds.isEmpty()) {
             editor.remove(KEY_PENDING_EVENT_IDS)
         } else {
@@ -345,6 +399,14 @@ internal object MilestoneCalendarOwnershipStore {
             editor.putStringSet(
                 KEY_INFLIGHT_EVENT_IDS,
                 state.inflightEventIds.map(Int::toString).toSet()
+            )
+        }
+        if (state.eventVersions.isEmpty()) {
+            editor.remove(KEY_EVENT_VERSIONS)
+        } else {
+            editor.putStringSet(
+                KEY_EVENT_VERSIONS,
+                state.eventVersions.entries.map { (id, ver) -> "$id:$ver" }.toSet()
             )
         }
         return editor.commit()

@@ -8,6 +8,7 @@ import android.os.Process
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.example.timeapk.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -84,11 +85,13 @@ object UpdateInstaller {
         try {
             val dir = File(context.filesDir, "updates")
             check(dir.isDirectory || dir.mkdirs()) { "Could not create update directory" }
+            File(dir, PENDING_INSTALL_MARKER_FILE).delete()
             val apkFile = File(dir, "update.apk")
             val request = Request.Builder().url(downloadUrl).get().build()
             downloadApk(client.newCall(request), apkFile, expectedSha256, onProgress)
             if (!isAppInForeground(context)) {
-                // Keep the verified APK; MainActivity installs it when the app returns to front.
+                // Keep the verified APK across process restart; MainActivity installs it in foreground.
+                writePendingUpdateMarker(dir, BuildConfig.VERSION_CODE.toLong())
                 return@withContext UpdateInstallOutcome.NEEDS_FOREGROUND
             }
             withContext(Dispatchers.Main) {
@@ -107,20 +110,32 @@ object UpdateInstaller {
         }
     }
 
+    fun hasPendingDownloadedApk(context: Context): Boolean {
+        val dir = File(context.filesDir, "updates")
+        return hasValidPendingUpdateMarker(dir, BuildConfig.VERSION_CODE.toLong())
+    }
+
     /** Installs an already downloaded and verified APK. Returns true when the installer opened. */
     fun installDownloadedApk(context: Context): Boolean {
-        val apkFile = File(File(context.filesDir, "updates"), "update.apk")
+        val dir = File(context.filesDir, "updates")
+        val apkFile = File(dir, "update.apk")
         if (!apkFile.isFile || apkFile.length() <= 0L) return false
         if (!isAppInForeground(context)) return false
-        return runCatching { installApk(context, apkFile) }.isSuccess
+        return runCatching { installApk(context, apkFile) }
+            .onSuccess { File(dir, PENDING_INSTALL_MARKER_FILE).delete() }
+            .isSuccess
     }
 
     /** Removes stale downloaded APKs and partial files when no download is in flight. */
     fun cleanupStaleUpdates(context: Context) {
-        if (downloadMutex.isLocked) return
-        val dir = File(context.filesDir, "updates")
-        if (dir.exists()) {
-            runCatching { dir.deleteRecursively() }
+        if (!downloadMutex.tryLock()) return
+        try {
+            cleanupUpdatesDirectoryLocked(
+                dir = File(context.filesDir, "updates"),
+                currentVersionCode = BuildConfig.VERSION_CODE.toLong()
+            )
+        } finally {
+            downloadMutex.unlock()
         }
     }
 
@@ -271,3 +286,49 @@ internal suspend fun writeDownloadedApk(
 }
 
 private const val PROGRESS_REPORT_STEP_BYTES = 64L * 1024L
+internal const val PENDING_INSTALL_MARKER_FILE = "pending_install.meta"
+private const val PENDING_INSTALL_TTL_MS = 24L * 60 * 60 * 1000L
+
+internal fun writePendingUpdateMarker(
+    updatesDir: File,
+    currentVersionCode: Long,
+    nowMillis: Long = System.currentTimeMillis()
+) {
+    runCatching {
+        File(updatesDir, PENDING_INSTALL_MARKER_FILE).writeText("$currentVersionCode:$nowMillis", Charsets.UTF_8)
+    }
+}
+
+internal fun hasValidPendingUpdateMarker(
+    updatesDir: File,
+    currentVersionCode: Long,
+    nowMillis: Long = System.currentTimeMillis()
+): Boolean {
+    val apk = File(updatesDir, "update.apk")
+    val marker = File(updatesDir, PENDING_INSTALL_MARKER_FILE)
+    if (!apk.isFile || apk.length() <= 0L || !marker.isFile) return false
+    val parts = runCatching { marker.readText(Charsets.UTF_8).trim().split(':') }.getOrNull() ?: return false
+    if (parts.size != 2) return false
+    val markerVersion = parts[0].toLongOrNull() ?: return false
+    val savedAt = parts[1].toLongOrNull() ?: return false
+    return markerVersion == currentVersionCode &&
+        nowMillis >= savedAt &&
+        nowMillis - savedAt < PENDING_INSTALL_TTL_MS
+}
+
+internal fun cleanupUpdatesDirectoryLocked(
+    dir: File,
+    currentVersionCode: Long,
+    nowMillis: Long = System.currentTimeMillis()
+) {
+    if (!dir.exists()) return
+    if (hasValidPendingUpdateMarker(dir, currentVersionCode, nowMillis)) {
+        dir.listFiles()?.forEach { entry ->
+            if (entry.name != "update.apk" && entry.name != PENDING_INSTALL_MARKER_FILE) {
+                runCatching { entry.deleteRecursively() }
+            }
+        }
+        return
+    }
+    runCatching { dir.deleteRecursively() }
+}

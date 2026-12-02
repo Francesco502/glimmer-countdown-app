@@ -187,6 +187,39 @@ class UpdateInstallerTest {
         }
     }
 
+    @Test
+    fun cleanupUpdatesDirectory_preservesVerifiedPendingSameVersionApkAndRemovesPartialFiles() {
+        val updatesDir = temp.newFolder("updates")
+        val apk = File(updatesDir, "update.apk").apply { writeText("verified apk") }
+        val partial = File(updatesDir, "update.apk.part").apply { writeText("stale part") }
+        writePendingUpdateMarker(updatesDir, currentVersionCode = 35L, nowMillis = 10_000L)
+
+        cleanupUpdatesDirectoryLocked(updatesDir, currentVersionCode = 35L, nowMillis = 11_000L)
+
+        assertTrue(apk.exists())
+        assertTrue(File(updatesDir, PENDING_INSTALL_MARKER_FILE).exists())
+        assertFalse(partial.exists())
+
+        // Different installed version clears stale pending APK cleanly.
+        cleanupUpdatesDirectoryLocked(updatesDir, currentVersionCode = 36L, nowMillis = 12_000L)
+        assertFalse(updatesDir.exists())
+    }
+
+    @Test
+    fun cleanupUpdatesDirectory_removesExpiredPendingApk() {
+        val updatesDir = temp.newFolder("updates_expired")
+        File(updatesDir, "update.apk").apply { writeText("old pending apk") }
+        writePendingUpdateMarker(updatesDir, currentVersionCode = 35L, nowMillis = 1_000L)
+
+        cleanupUpdatesDirectoryLocked(
+            updatesDir,
+            currentVersionCode = 35L,
+            nowMillis = 1_000L + 25L * 60L * 60L * 1000L
+        )
+
+        assertFalse(updatesDir.exists())
+    }
+
     private fun previousApk(): File = File(temp.newFolder(), "update.apk").apply {
         writeText("previous complete APK")
     }

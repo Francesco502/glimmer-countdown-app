@@ -1,5 +1,6 @@
 package com.example.timeapk.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -11,6 +12,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal val Context.widgetConfigDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "widget_preferences",
@@ -177,28 +180,114 @@ class WidgetConfigRepository(private val context: Context) {
         }
     }
 
-    suspend fun pruneOrphanedWidgets(activeListIds: Set<Int>, activeSingleIds: Set<Int>) {
-        context.widgetConfigDataStore.edit { prefs ->
-            val listInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
-            // Preserve legacy single-event appearances until migrated or orphaned.
-            val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
-            val keptInstances = listInstances.filterKeys { id ->
-                id in activeListIds || (id in activeSingleIds && id in selections)
-            }
-            if (keptInstances.size != listInstances.size) {
-                prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(keptInstances)
-            }
-
-            val keptSelections = selections.filterKeys { it in activeSingleIds }
-            if (keptSelections.size != selections.size) {
-                prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(keptSelections)
-            }
-
-            val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
-            val keptAppearances = appearances.filterKeys { it in activeSingleIds }
-            if (keptAppearances.size != appearances.size) {
-                prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(keptAppearances)
+    suspend fun remapListWidgetIds(oldWidgetIds: IntArray?, newWidgetIds: IntArray?) {
+        val mapping = buildWidgetIdRemap(oldWidgetIds, newWidgetIds)
+        if (mapping.isEmpty()) return
+        widgetLifecycleMutex.withLock {
+            context.widgetConfigDataStore.edit { prefs ->
+                val listInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+                val remapped = remapWidgetIdMap(listInstances, mapping)
+                if (remapped != listInstances) {
+                    prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(remapped)
+                }
             }
         }
     }
+
+    suspend fun remapSingleEventWidgetIds(oldWidgetIds: IntArray?, newWidgetIds: IntArray?) {
+        val mapping = buildWidgetIdRemap(oldWidgetIds, newWidgetIds)
+        if (mapping.isEmpty()) return
+        widgetLifecycleMutex.withLock {
+            context.widgetConfigDataStore.edit { prefs ->
+                val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
+                val remappedSelections = remapWidgetIdMap(selections, mapping)
+                if (remappedSelections != selections) {
+                    prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(remappedSelections)
+                }
+
+                val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+                val remappedAppearances = remapWidgetIdMap(appearances, mapping)
+                if (remappedAppearances != appearances) {
+                    prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(remappedAppearances)
+                }
+
+                val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+                val singleLegacyKeys = mapping.filterKeys { it in selections || it in legacyInstances }
+                if (singleLegacyKeys.isNotEmpty()) {
+                    val remappedLegacy = remapWidgetIdMap(legacyInstances, singleLegacyKeys)
+                    if (remappedLegacy != legacyInstances) {
+                        prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(remappedLegacy)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun pruneOrphanedWidgets(activeListIds: Set<Int>, activeSingleIds: Set<Int>) {
+        widgetLifecycleMutex.withLock {
+            context.widgetConfigDataStore.edit { prefs ->
+                val listInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+                // Preserve legacy single-event appearances until migrated or orphaned.
+                val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
+                val keptInstances = listInstances.filterKeys { id ->
+                    id in activeListIds || (id in activeSingleIds && id in selections)
+                }
+                if (keptInstances.size != listInstances.size) {
+                    prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(keptInstances)
+                }
+
+                val keptSelections = selections.filterKeys { it in activeSingleIds }
+                if (keptSelections.size != selections.size) {
+                    prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(keptSelections)
+                }
+
+                val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+                val keptAppearances = appearances.filterKeys { it in activeSingleIds }
+                if (keptAppearances.size != appearances.size) {
+                    prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(keptAppearances)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val widgetLifecycleMutex = Mutex()
+    }
+}
+
+internal fun buildWidgetIdRemap(oldWidgetIds: IntArray?, newWidgetIds: IntArray?): Map<Int, Int> {
+    if (oldWidgetIds == null || newWidgetIds == null) return emptyMap()
+    val count = minOf(oldWidgetIds.size, newWidgetIds.size)
+    val mapping = linkedMapOf<Int, Int>()
+    for (index in 0 until count) {
+        val oldId = oldWidgetIds[index]
+        val newId = newWidgetIds[index]
+        if (oldId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+            newId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+            oldId > 0 &&
+            newId > 0 &&
+            oldId != newId
+        ) {
+            mapping[oldId] = newId
+        }
+    }
+    return mapping
+}
+
+internal fun <T> remapWidgetIdMap(existing: Map<Int, T>, mapping: Map<Int, Int>): Map<Int, T> {
+    if (existing.isEmpty() || mapping.isEmpty()) return existing
+    val movedValues = linkedMapOf<Int, T>()
+    mapping.forEach { (oldId, newId) ->
+        val value = existing[oldId] ?: return@forEach
+        movedValues[newId] = value
+    }
+    if (movedValues.isEmpty()) return existing
+    val result = existing.toMutableMap()
+    mapping.forEach { (oldId, _) ->
+        if (oldId in existing) {
+            result.remove(oldId)
+        }
+    }
+    result.putAll(movedValues)
+    return result
 }

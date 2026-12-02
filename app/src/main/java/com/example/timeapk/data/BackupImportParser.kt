@@ -24,8 +24,10 @@ enum class BackupParseFailure {
     NO_EVENTS_FOUND
 }
 
-// ponytail: bound in-memory JSON/text backup parsing on phones; ZIP archives stream to a staging directory.
+// ponytail: bound in-memory byte array parsing; file/stream JSON arrays stream item-by-item up to MAX_STREAMING_JSON_IMPORT_BYTES.
 const val MAX_BACKUP_IMPORT_BYTES = 8 * 1024 * 1024
+internal const val MAX_STREAMING_JSON_IMPORT_BYTES = MAX_BACKUP_ARCHIVE_BYTES
+private const val MAX_SINGLE_JSON_EVENT_CHARS = 1 * 1024 * 1024
 
 class BackupInputTooLargeException(internal val archive: Boolean = false) : IOException("Backup exceeds its size limit")
 
@@ -52,8 +54,9 @@ data class BackupParseResult(
 
 internal fun parseBackupImport(input: InputStream): Pair<BackupParseResult, BackupArchivePayload?> {
     val buffered = BufferedInputStream(input)
-    if (!isZipHeader(buffered)) return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
-    return handleZipReadErrors { BackupArchiveCodec.read(buffered) }
+    if (isZipHeader(buffered)) return handleZipReadErrors { BackupArchiveCodec.read(buffered) }
+    if (isJsonArrayHeader(buffered)) return parseEventsFromJsonStream(buffered) to null
+    return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
 }
 
 internal fun parseBackupImportToStagingDir(
@@ -61,8 +64,9 @@ internal fun parseBackupImportToStagingDir(
     stagingDir: File
 ): Pair<BackupParseResult, StagedBackupArchivePayload?> {
     val buffered = BufferedInputStream(input)
-    if (!isZipHeader(buffered)) return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
-    return handleZipReadErrors { BackupArchiveCodec.readToStagingDir(buffered, stagingDir) }
+    if (isZipHeader(buffered)) return handleZipReadErrors { BackupArchiveCodec.readToStagingDir(buffered, stagingDir) }
+    if (isJsonArrayHeader(buffered)) return parseEventsFromJsonStream(buffered) to null
+    return parseEventsFromBackupBytesDetailed(readBackupImportBytes(buffered)) to null
 }
 
 private fun isZipHeader(buffered: BufferedInputStream): Boolean {
@@ -71,6 +75,181 @@ private fun isZipHeader(buffered: BufferedInputStream): Boolean {
         buffered.read() == 3 && buffered.read() == 4
     buffered.reset()
     return zip
+}
+
+private fun isJsonArrayHeader(buffered: BufferedInputStream): Boolean {
+    val markLimit = 1024
+    buffered.mark(markLimit)
+    var consumed = 0
+    var foundArray = false
+    try {
+        val first = buffered.read()
+        consumed++
+        if (first == 0xEF) {
+            val second = buffered.read()
+            val third = buffered.read()
+            consumed += 2
+            if (second != 0xBB || third != 0xBF) {
+                buffered.reset()
+                buffered.mark(markLimit)
+                consumed = 0
+            }
+        } else if (first != -1) {
+            buffered.reset()
+            buffered.mark(markLimit)
+            consumed = 0
+        }
+        while (consumed < markLimit) {
+            val byte = buffered.read()
+            consumed++
+            if (byte == -1) break
+            if (byte == '['.code) {
+                foundArray = true
+                break
+            }
+            if (byte != ' '.code && byte != '\t'.code && byte != '\n'.code && byte != '\r'.code) {
+                break
+            }
+        }
+    } finally {
+        buffered.reset()
+    }
+    return foundArray
+}
+
+private class ByteLimitedInputStream(
+    private val delegate: InputStream,
+    private val maxBytes: Long
+) : InputStream() {
+    private var totalRead = 0L
+
+    private fun account(bytes: Int): Int {
+        if (bytes > 0) {
+            totalRead += bytes
+            if (totalRead > maxBytes) {
+                throw BackupInputTooLargeException(archive = false)
+            }
+        }
+        return bytes
+    }
+
+    override fun read(): Int {
+        val value = delegate.read()
+        if (value >= 0) account(1)
+        return value
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int =
+        account(delegate.read(b, off, len))
+}
+
+private fun invalidStreamingJson() = BackupParseResult(
+    events = emptyList(),
+    source = null,
+    recognizedCount = 0,
+    parseErrorCount = 0,
+    skippedDuplicateCount = 0,
+    failure = BackupParseFailure.UNSUPPORTED_FORMAT
+)
+
+private fun parseEventsFromJsonStream(input: InputStream): BackupParseResult {
+    val limited = ByteLimitedInputStream(input, MAX_STREAMING_JSON_IMPORT_BYTES.toLong())
+    val reader = limited.bufferedReader(Charsets.UTF_8)
+
+    fun readNextNonWhitespace(firstChar: Int? = null): Int {
+        var ch = firstChar ?: reader.read()
+        while (ch != -1 && (ch == '\uFEFF'.code || ch.toChar().isWhitespace())) {
+            ch = reader.read()
+        }
+        return ch
+    }
+
+    val opening = readNextNonWhitespace()
+    if (opening != '['.code) return invalidStreamingJson()
+
+    val events = mutableListOf<Event>()
+    val drafts = linkedMapOf<String, ImportedCategoryDraft>()
+    var errorCount = 0
+
+    var next = readNextNonWhitespace()
+    if (next == -1) return invalidStreamingJson()
+    if (next != ']'.code) {
+        val itemBuffer = StringBuilder(512)
+        while (true) {
+            itemBuffer.setLength(0)
+            var depth = 0
+            var inString = false
+            var escaped = false
+            var closedArray = false
+            var finishedItem = false
+            var cur = next
+
+            while (cur != -1) {
+                val ch = cur.toChar()
+                if (!inString && depth == 0 && (ch == ',' || ch == ']')) {
+                    closedArray = ch == ']'
+                    finishedItem = true
+                    break
+                }
+                if (itemBuffer.length >= MAX_SINGLE_JSON_EVENT_CHARS) {
+                    throw BackupInputTooLargeException(archive = false)
+                }
+                itemBuffer.append(ch)
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inString = false
+                    }
+                } else {
+                    when (ch) {
+                        '"' -> inString = true
+                        '{', '[' -> depth++
+                        '}', ']' -> {
+                            depth--
+                            if (depth < 0) return invalidStreamingJson()
+                        }
+                    }
+                }
+                cur = reader.read()
+            }
+
+            if (!finishedItem || inString || depth != 0) return invalidStreamingJson()
+            val token = itemBuffer.toString().trim()
+            if (token.isEmpty()) return invalidStreamingJson()
+
+            try {
+                val tokener = org.json.JSONTokener(token)
+                val parsed = tokener.nextValue()
+                if (parsed !is org.json.JSONObject || tokener.more()) {
+                    errorCount++
+                } else {
+                    events.add(parseSingleEventJsonObject(parsed, archive = false, drafts = drafts))
+                }
+            } catch (_: Exception) {
+                errorCount++
+            }
+
+            if (closedArray) break
+            next = readNextNonWhitespace()
+            if (next == -1) return invalidStreamingJson()
+        }
+    }
+
+    if (readNextNonWhitespace() != -1) return invalidStreamingJson()
+
+    val recognizedCount = events.size + errorCount
+    return BackupParseResult(
+        events = events,
+        source = BackupSource.JSON,
+        recognizedCount = recognizedCount,
+        parseErrorCount = errorCount,
+        skippedDuplicateCount = 0,
+        failure = if (events.isEmpty()) BackupParseFailure.NO_EVENTS_FOUND else null,
+        categoryDrafts = drafts
+    )
 }
 
 private inline fun <T> handleZipReadErrors(block: () -> Pair<BackupParseResult, T>): Pair<BackupParseResult, T?> =

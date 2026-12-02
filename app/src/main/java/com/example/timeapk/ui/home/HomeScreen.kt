@@ -132,8 +132,10 @@ fun HomeScreen(
     val pinnedEventIds by prefs.pinnedEventIdsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedHomeDisplayMode by prefs.homeDisplayModeFlow.collectAsStateWithLifecycle(initialValue = 0)
     var transientCalendarOverride by rememberSaveable { mutableStateOf(false) }
+    var lastConsumedCalendarToken by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(transientCalendarToken) {
-        if (transientCalendarToken > 0) {
+        if (transientCalendarToken > lastConsumedCalendarToken) {
+            lastConsumedCalendarToken = transientCalendarToken
             transientCalendarOverride = true
         }
     }

@@ -61,7 +61,8 @@ fun DataSettingsContent(
     var importJsonText by remember { mutableStateOf("") }
     var importResultMessage by remember { mutableStateOf<String?>(null) }
     var pendingImportPreview by remember { mutableStateOf<PendingImportPreview?>(null) }
-    var pendingExportText by remember { mutableStateOf<String?>(null) }
+    val handedOffStagingDirs = remember { mutableSetOf<File>() }
+    val currentPreview by rememberUpdatedState(pendingImportPreview)
     val importBusy by app.backupImportInProgress.collectAsStateWithLifecycle()
     val importProgress by app.backupImportProgress.collectAsStateWithLifecycle()
     val exportBusy by app.backupExportInProgress.collectAsStateWithLifecycle()
@@ -71,16 +72,18 @@ fun DataSettingsContent(
 
     fun clearPendingImportPreview(deleteStaging: Boolean = true) {
         if (deleteStaging) {
-            pendingImportPreview?.stagedArchive?.stagingDir?.deleteRecursively()
+            pendingImportPreview?.stagedArchive?.stagingDir
+                ?.takeIf { it !in handedOffStagingDirs }
+                ?.deleteRecursively()
         }
         pendingImportPreview = null
     }
 
-    DisposableEffect(showImportDialog) {
+    DisposableEffect(Unit) {
         onDispose {
-            if (!showImportDialog && !app.backupImportInProgress.value) {
-                pendingImportPreview?.stagedArchive?.stagingDir?.deleteRecursively()
-                pendingImportPreview = null
+            val stagingDir = currentPreview?.stagedArchive?.stagingDir
+            if (stagingDir != null && stagingDir !in handedOffStagingDirs) {
+                stagingDir.deleteRecursively()
             }
         }
     }
@@ -157,16 +160,18 @@ fun DataSettingsContent(
         val restoredImages = mutableMapOf<String, String>()
         val eventIds = mutableMapOf<Int, Int>()
         val freshPreview = checkNotNull(buildImportPreview(preview.parseResult, preview.stagedArchive))
-        freshPreview.stagedArchive?.let { staged ->
-            freshPreview.importableEvents.mapNotNullTo(linkedSetOf(), Event::imagePath).forEach { source ->
-                restoredImages[source] = EventImageStore.importBackupImageFromFile(
-                    context = context,
-                    owner = imageOwner,
-                    stagedFile = staged.stagedImages.getValue(source)
-                )
-            }
-        }
         val inserted = try {
+            freshPreview.stagedArchive?.let { staged ->
+                freshPreview.importableEvents.mapNotNullTo(linkedSetOf(), Event::imagePath).forEach { source ->
+                    val stagedFile = staged.stagedImages[source]
+                        ?: throw IOException("Missing staged backup image")
+                    restoredImages[source] = EventImageStore.importBackupImageFromFile(
+                        context = context,
+                        owner = imageOwner,
+                        stagedFile = stagedFile
+                    )
+                }
+            }
             app.database.withTransaction {
                 eventIds.putAll(freshPreview.matchedEventIds)
                 app.categoryRepository.insertAll(freshPreview.newCategories)
@@ -179,7 +184,7 @@ fun DataSettingsContent(
                 }
             }
         } finally {
-            if (restoredImages.isNotEmpty() || preview.stagedArchive != null) {
+            if (restoredImages.isNotEmpty() || freshPreview.stagedArchive != null) {
                 withContext(NonCancellable + Dispatchers.IO) {
                     EventImageStore.replaceDraftReferences(context, imageOwner, emptySet())
                 }
@@ -268,11 +273,11 @@ fun DataSettingsContent(
         pendingImportPreview = buildImportPreview(parseResult)
     }
 
-    suspend fun writeExportText(uri: Uri, text: String): Boolean {
+    suspend fun writeExportBytes(uri: Uri, bytes: ByteArray): Boolean {
         return withContext(Dispatchers.IO) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { output ->
-                    output.write(text.toByteArray(Charsets.UTF_8))
+                    output.write(bytes)
                 } != null
             } catch (_: Exception) {
                 false
@@ -292,6 +297,9 @@ fun DataSettingsContent(
         val bytes = withContext(Dispatchers.Default) { payload.toByteArray(Charsets.UTF_8) }
         val sent = withContext(Dispatchers.IO) {
             try {
+                if (mimeType == "application/json" && bytes.size > MAX_STREAMING_JSON_IMPORT_BYTES) {
+                    return@withContext false
+                }
                 val intent = if (bytes.size > SHARE_INLINE_TEXT_LIMIT_BYTES) {
                     val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
                     val cutoff = System.currentTimeMillis() - SHARE_CACHE_TTL_MS
@@ -372,34 +380,55 @@ fun DataSettingsContent(
     val saveJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        val text = pendingExportText
-        pendingExportText = null
-        if (uri == null || text == null) return@rememberLauncherForActivityResult
+        uri ?: return@rememberLauncherForActivityResult
         if (!app.backupExportInProgress.compareAndSet(false, true)) return@rememberLauncherForActivityResult
         app.launchAppTask {
-            try {
-                val saved = writeExportText(uri, text)
-                withContext(Dispatchers.Main) { showExportSaveResult(saved) }
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val (events, categories) = app.database.withTransaction {
+                            repository.getAllEventsSnapshot() to app.categoryRepository.getAllSnapshot()
+                        }
+                        val bytes = events.toJsonString(categories).toByteArray(Charsets.UTF_8)
+                        if (bytes.size > MAX_STREAMING_JSON_IMPORT_BYTES) {
+                            false
+                        } else {
+                            writeExportBytes(uri, bytes)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
             } finally {
                 app.backupExportInProgress.value = false
             }
+            scope.launch(Dispatchers.Main) { showExportSaveResult(saved) }
         }
     }
 
     val saveCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
-        val text = pendingExportText
-        pendingExportText = null
-        if (uri == null || text == null) return@rememberLauncherForActivityResult
+        uri ?: return@rememberLauncherForActivityResult
         if (!app.backupExportInProgress.compareAndSet(false, true)) return@rememberLauncherForActivityResult
         app.launchAppTask {
-            try {
-                val saved = writeExportText(uri, text)
-                withContext(Dispatchers.Main) { showExportSaveResult(saved) }
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val bytes = repository.getAllEventsSnapshot().toCsvString().toByteArray(Charsets.UTF_8)
+                        writeExportBytes(uri, bytes)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
             } finally {
                 app.backupExportInProgress.value = false
             }
+            scope.launch(Dispatchers.Main) { showExportSaveResult(saved) }
         }
     }
 
@@ -409,11 +438,12 @@ fun DataSettingsContent(
         uri ?: return@rememberLauncherForActivityResult
         if (!app.backupExportInProgress.compareAndSet(false, true)) return@rememberLauncherForActivityResult
         app.launchAppTask {
-            try {
-                val owner = "backup-${UUID.randomUUID()}"
-                val saved = withContext(Dispatchers.IO) {
-                    val temp = File.createTempFile("glimmer-backup-", ".zip", context.cacheDir)
+            val owner = "backup-${UUID.randomUUID()}"
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    var temp: File? = null
                     try {
+                        temp = File.createTempFile("glimmer-backup-", ".zip", context.cacheDir)
                         val (events, categories) = app.database.withTransaction {
                             repository.getAllEventsSnapshot() to app.categoryRepository.getAllSnapshot()
                         }
@@ -434,14 +464,16 @@ fun DataSettingsContent(
                     } catch (_: Exception) {
                         false
                     } finally {
-                        temp.delete()
-                        EventImageStore.replaceDraftReferences(context, owner, emptySet())
+                        temp?.delete()
+                        withContext(NonCancellable) {
+                            EventImageStore.replaceDraftReferences(context, owner, emptySet())
+                        }
                     }
                 }
-                withContext(Dispatchers.Main) { showExportSaveResult(saved) }
             } finally {
                 app.backupExportInProgress.value = false
             }
+            scope.launch(Dispatchers.Main) { showExportSaveResult(saved) }
         }
     }
 
@@ -578,6 +610,7 @@ fun DataSettingsContent(
                             }
                         } else if (app.backupImportInProgress.compareAndSet(false, true)) {
                             val stagingDir = preview.stagedArchive?.stagingDir
+                            stagingDir?.let(handedOffStagingDirs::add)
                             app.backupImportProgress.value = 0 to preview.importableEvents.size
                             app.launchAppTask {
                                 try {
@@ -656,11 +689,7 @@ fun DataSettingsContent(
         SettingsActionRow(
             label = stringResource(R.string.export_events_file),
             onClick = {
-                if (!transferBusy) scope.launch {
-                    pendingExportText = repository.getAllEventsSnapshot()
-                        .toJsonString(app.categoryRepository.getAllSnapshot())
-                    saveJsonLauncher.launch("timeapk-events.json")
-                }
+                if (!transferBusy) saveJsonLauncher.launch("timeapk-events.json")
             }
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
@@ -680,10 +709,7 @@ fun DataSettingsContent(
         SettingsActionRow(
             label = stringResource(R.string.export_csv_file),
             onClick = {
-                if (!transferBusy) scope.launch {
-                    pendingExportText = repository.getAllEventsSnapshot().toCsvString()
-                    saveCsvLauncher.launch("timeapk-events.csv")
-                }
+                if (!transferBusy) saveCsvLauncher.launch("timeapk-events.csv")
             }
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
@@ -767,4 +793,3 @@ private fun filesHaveIdenticalBytes(first: File, second: File): Boolean {
 private fun formatImportPreviewDate(event: Event): String {
     return eventDateToLocalDate(event.date).format(DateTimeFormatter.ISO_LOCAL_DATE)
 }
-

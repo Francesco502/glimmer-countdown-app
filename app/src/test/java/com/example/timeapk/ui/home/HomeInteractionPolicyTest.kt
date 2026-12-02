@@ -187,6 +187,19 @@ class HomeInteractionPolicyTest {
         assertFalse(monthSource.contains(".height(60.dp)"))
     }
 
+    @Test
+    fun longPressReorderCatchesPointerEventTimeoutException() {
+        val gestureFile = listOf(
+            File("src/main/java/org/burnoutcrew/reorderable/DragGesture.kt"),
+            File("app/src/main/java/org/burnoutcrew/reorderable/DragGesture.kt")
+        ).firstOrNull(File::exists)?.readText(Charsets.UTF_8)
+            ?: error("Missing DragGesture.kt")
+
+        assertTrue(gestureFile.contains("import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException"))
+        assertTrue(gestureFile.contains("catch (_: PointerEventTimeoutCancellationException)"))
+        assertFalse(gestureFile.contains("catch (_: TimeoutCancellationException)"))
+    }
+
     private fun readSource(relative: String): String {
         // 4.2 split the home screen into three files; contract checks read them in order.
         if (relative == "ui/home/HomeScreen.kt") {

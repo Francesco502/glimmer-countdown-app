@@ -291,7 +291,9 @@ internal fun buildLunarSolarDateForYear(
     lunarDay: Int
 ): LocalDate? {
     return try {
-        val lunar: Lunar = Lunar.fromYmd(year, lunarMonth, lunarDay)
+        val monthInfo = LunarMonth.fromYm(year, lunarMonth) ?: return null
+        val clampedDay = lunarDay.coerceIn(1, monthInfo.dayCount)
+        val lunar: Lunar = Lunar.fromYmd(year, lunarMonth, clampedDay)
         val solar = lunar.solar
         LocalDate.of(solar.year, solar.month, solar.day)
     } catch (_: Throwable) {

@@ -137,10 +137,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val stored = app.userPrefs.languageModeFlow.first()
             val mirrored = LocalePreferenceMirror.read(this@MainActivity)
-            val decision = resolveLocaleMirrorMigration(stored, mirrored)
+            val platform = LocaleUtils.platformLocaleMode(this@MainActivity)
+            val decision = resolveLocaleMirrorMigration(stored, mirrored, platform)
             if (decision.writeMirror) {
-                LocalePreferenceMirror.write(this@MainActivity, stored)
+                LocalePreferenceMirror.write(this@MainActivity, platform ?: stored)
                 if (decision.recreateActivity) recreate()
+            }
+            if (platform != null && platform != stored) {
+                app.syncPlatformLocaleIfNeeded(enqueueRescheduleOnChange = true)
             }
         }
     }

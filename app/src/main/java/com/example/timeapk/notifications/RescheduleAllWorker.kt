@@ -22,6 +22,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.time.ZoneId
+
+internal fun isForceRebuildPending(
+    pendingGeneration: Long,
+    completedGeneration: Long,
+    legacyPendingFlag: Boolean
+): Boolean = legacyPendingFlag || pendingGeneration > completedGeneration
+
+internal fun resolvedCompletedForceGeneration(
+    currentCompleted: Long,
+    observedPending: Long
+): Long = maxOf(currentCompleted, observedPending)
 
 internal suspend fun cleanupRemovedCalendarEntries(
     removedEventIds: Iterable<Int>,
@@ -49,6 +61,7 @@ class RescheduleAllWorker(
         val reason = inputData.getString(KEY_REASON) ?: "unknown"
 
         return try {
+            val observedForceState = readForceRebuildSnapshot(applicationContext)
             val preferredCalendarId = prefs.scheduleTargetCalendarIdFlow.first()
             val useRRuleSync = prefs.scheduleUseRRuleSyncFlow.first()
             val milestoneEnabled = prefs.milestoneRemindEnabledFlow.first()
@@ -61,6 +74,7 @@ class RescheduleAllWorker(
 
             val state = loadState(applicationContext)
             val currentPathName = ExactReminderAlarms.currentPath(applicationContext).name
+            val currentZoneId = ZoneId.systemDefault().id
             val preferencesFingerprint = fingerprint(
                 listOf(
                     preferredCalendarId?.toString() ?: "auto_calendar",
@@ -72,14 +86,19 @@ class RescheduleAllWorker(
                     customMilestones.sorted().joinToString(","),
                     languageMode.toString(),
                     // Revoking exact alarms sends no broadcast; a path change forces a full rebuild.
-                    currentPathName
+                    currentPathName,
+                    currentZoneId
                 ).joinToString("|")
             )
             val initialEventFingerprints = events.associate { event -> event.id to fingerprintEvent(event) }
 
             val milestoneRecoveryPending =
                 MilestoneCalendarOwnershipStore.hasRecoveryPending(applicationContext)
-            val pendingForceFull = isPendingForceFullReschedule(applicationContext)
+            val pendingForceFull = isForceRebuildPending(
+                pendingGeneration = observedForceState.pendingGeneration,
+                completedGeneration = observedForceState.completedGeneration,
+                legacyPendingFlag = observedForceState.legacyPendingFlag
+            )
             val forceFullReschedule = milestoneRecoveryPending || pendingForceFull || shouldForceFullReschedule(
                 reason = reason,
                 previous = state,
@@ -232,8 +251,13 @@ class RescheduleAllWorker(
                 saveState(
                     context = applicationContext,
                     state = completedState,
-                    deliveryPath = currentPathName
+                    deliveryPath = currentPathName,
+                    timeZoneId = currentZoneId,
+                    observedForceState = observedForceState
                 )
+                if (isPendingForceFullReschedule(applicationContext)) {
+                    enqueuePendingForceFollowUp(applicationContext)
+                }
                 Result.success()
             }
         } catch (cancelled: CancellationException) {
@@ -399,22 +423,51 @@ class RescheduleAllWorker(
         )
     }
 
-    private fun isPendingForceFullReschedule(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_PENDING_FORCE_FULL, false)
+    private data class ForceRebuildSnapshot(
+        val pendingGeneration: Long,
+        val completedGeneration: Long,
+        val legacyPendingFlag: Boolean
+    )
 
-    private fun saveState(context: Context, state: RescheduleState, deliveryPath: String) {
-        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val obj = JSONObject()
-        state.eventFingerprints.forEach { (id, fp) ->
-            obj.put(id.toString(), fp)
-        }
-        sp.edit {
-            putString(KEY_PREFS_FINGERPRINT, state.preferencesFingerprint)
-            putString(KEY_EVENT_FINGERPRINTS, obj.toString())
-            putLong(KEY_LAST_SUCCESS_AT, state.lastSuccessAt)
-            putString(KEY_LAST_DELIVERY_PATH, deliveryPath)
-            putBoolean(KEY_PENDING_FORCE_FULL, false)
+    private fun isPendingForceFullReschedule(context: Context): Boolean {
+        val snapshot = readForceRebuildSnapshot(context)
+        return isForceRebuildPending(
+            pendingGeneration = snapshot.pendingGeneration,
+            completedGeneration = snapshot.completedGeneration,
+            legacyPendingFlag = snapshot.legacyPendingFlag
+        )
+    }
+
+    private fun saveState(
+        context: Context,
+        state: RescheduleState,
+        deliveryPath: String,
+        timeZoneId: String,
+        observedForceState: ForceRebuildSnapshot
+    ) {
+        synchronized(stateLock) {
+            val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val obj = JSONObject()
+            state.eventFingerprints.forEach { (id, fp) ->
+                obj.put(id.toString(), fp)
+            }
+            val currentPendingGen = sp.getLong(KEY_PENDING_FORCE_GENERATION, 0L)
+            val currentCompletedGen = sp.getLong(KEY_COMPLETED_FORCE_GENERATION, 0L)
+            val updatedCompletedGen = resolvedCompletedForceGeneration(
+                currentCompleted = currentCompletedGen,
+                observedPending = observedForceState.pendingGeneration
+            )
+            sp.edit(commit = true) {
+                putString(KEY_PREFS_FINGERPRINT, state.preferencesFingerprint)
+                putString(KEY_EVENT_FINGERPRINTS, obj.toString())
+                putLong(KEY_LAST_SUCCESS_AT, state.lastSuccessAt)
+                putString(KEY_LAST_DELIVERY_PATH, deliveryPath)
+                putString(KEY_LAST_TIMEZONE_ID, timeZoneId)
+                putLong(KEY_COMPLETED_FORCE_GENERATION, updatedCompletedGen)
+                if (currentPendingGen == observedForceState.pendingGeneration) {
+                    putBoolean(KEY_PENDING_FORCE_FULL, false)
+                }
+            }
         }
     }
 
@@ -427,9 +480,13 @@ class RescheduleAllWorker(
         private const val KEY_EVENT_FINGERPRINTS = "event_fingerprints"
         private const val KEY_LAST_SUCCESS_AT = "last_success_at"
         private const val KEY_LAST_DELIVERY_PATH = "last_delivery_path"
+        private const val KEY_LAST_TIMEZONE_ID = "last_timezone_id"
         private const val KEY_PENDING_FORCE_FULL = "pending_force_full"
+        private const val KEY_PENDING_FORCE_GENERATION = "pending_force_generation"
+        private const val KEY_COMPLETED_FORCE_GENERATION = "completed_force_generation"
         private const val REASON_COLD_START = "cold_start"
         private const val MAX_RETRY_ATTEMPTS = 5
+        private val stateLock = Any()
         private val SYSTEM_REBUILD_REASONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
@@ -437,12 +494,21 @@ class RescheduleAllWorker(
             Intent.ACTION_MY_PACKAGE_REPLACED
         )
 
-        fun enqueue(context: Context, reason: String) {
-            if (reason in SYSTEM_REBUILD_REASONS || reason.startsWith("manual_")) {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit(commit = true) {
-                    putBoolean(KEY_PENDING_FORCE_FULL, true)
-                }
+        private fun readForceRebuildSnapshot(context: Context): ForceRebuildSnapshot =
+            synchronized(stateLock) {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ForceRebuildSnapshot(
+                    pendingGeneration = prefs.getLong(KEY_PENDING_FORCE_GENERATION, 0L),
+                    completedGeneration = prefs.getLong(KEY_COMPLETED_FORCE_GENERATION, 0L),
+                    legacyPendingFlag = prefs.getBoolean(KEY_PENDING_FORCE_FULL, false)
+                )
             }
+
+        private fun enqueueWorkRequest(
+            context: Context,
+            reason: String,
+            policy: ExistingWorkPolicy
+        ) {
             val input: Data = workDataOf(KEY_REASON to reason)
             val request = OneTimeWorkRequestBuilder<RescheduleAllWorker>()
                 .setInputData(input)
@@ -450,9 +516,27 @@ class RescheduleAllWorker(
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
+                policy,
                 request
             )
+        }
+
+        private fun enqueuePendingForceFollowUp(context: Context) {
+            enqueueWorkRequest(context, "pending_force_followup", ExistingWorkPolicy.APPEND_OR_REPLACE)
+        }
+
+        fun enqueue(context: Context, reason: String) {
+            if (reason in SYSTEM_REBUILD_REASONS || reason.startsWith("manual_")) {
+                synchronized(stateLock) {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val nextGeneration = prefs.getLong(KEY_PENDING_FORCE_GENERATION, 0L) + 1L
+                    prefs.edit(commit = true) {
+                        putLong(KEY_PENDING_FORCE_GENERATION, nextGeneration)
+                        putBoolean(KEY_PENDING_FORCE_FULL, true)
+                    }
+                }
+            }
+            enqueueWorkRequest(context, reason, ExistingWorkPolicy.REPLACE)
         }
 
         private const val COLD_START_MIN_INTERVAL_MS = 15 * 60 * 1000L
@@ -463,15 +547,21 @@ class RescheduleAllWorker(
          */
         fun enqueueColdStartIfStale(context: Context) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val pendingForceFull = prefs.getBoolean(KEY_PENDING_FORCE_FULL, false)
+            val forceSnapshot = readForceRebuildSnapshot(context)
+            val pendingForceFull = isForceRebuildPending(
+                pendingGeneration = forceSnapshot.pendingGeneration,
+                completedGeneration = forceSnapshot.completedGeneration,
+                legacyPendingFlag = forceSnapshot.legacyPendingFlag
+            )
             val lastSuccess = prefs.getLong(KEY_LAST_SUCCESS_AT, 0L)
             val now = System.currentTimeMillis()
             val clockMovedBackwards = lastSuccess > now
             val pathChanged = prefs.getString(KEY_LAST_DELIVERY_PATH, null) !=
                 ExactReminderAlarms.currentPath(context).name
+            val timeZoneChanged = prefs.getString(KEY_LAST_TIMEZONE_ID, null) != ZoneId.systemDefault().id
             val recoveryPending = MilestoneCalendarOwnershipStore.hasRecoveryPending(context)
             val fresh = lastSuccess > 0L && now - lastSuccess < COLD_START_MIN_INTERVAL_MS
-            if (!pendingForceFull && !clockMovedBackwards && !pathChanged && !recoveryPending && fresh) {
+            if (!pendingForceFull && !clockMovedBackwards && !pathChanged && !timeZoneChanged && !recoveryPending && fresh) {
                 return
             }
             enqueue(context, REASON_COLD_START)

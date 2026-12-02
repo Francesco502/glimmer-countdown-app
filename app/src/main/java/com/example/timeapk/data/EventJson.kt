@@ -60,45 +60,7 @@ internal fun parseEventsJson(json: String, archive: Boolean): ParseResult {
         val arr = JSONArray(json)
         for (i in 0 until arr.length()) {
             try {
-                val o = arr.getJSONObject(i)
-                val repeatType = normalizeRepeatType(o.optionalString("repeatType", REPEAT_NONE))
-                val title = if (archive) {
-                    (o.get("title") as? String)?.takeIf(String::isNotBlank) ?: error("Empty title in backup")
-                } else o.requiredString("title")
-                val date = o.requiredLong("date").also {
-                    require(it >= MIN_EVENT_DATE_MILLIS) { "Date before 1900" }
-                }
-                val category = o.requiredString("category")
-                if (category !in VALID_CATEGORIES) {
-                    require(isCustomCategoryId(category)) { "Unknown category" }
-                    val name = normalizeCategoryName(o.requiredString("categoryName"))
-                    require(name.isNotEmpty()) { "Empty category name" }
-                    drafts.putIfAbsent(category, ImportedCategoryDraft(name, o.optionalNullableString("categoryColorHex")))
-                }
-                list.add(
-                    Event(
-                        id = if (archive) o.getInt("id").also { require(it > 0) } else 0,
-                        title = title,
-                        date = date,
-                        category = category,
-                        note = o.optionalString("note", ""),
-                        colorHex = o.optionalNullableString("colorHex"),
-                        repeatType = repeatType,
-                        remindDaysBefore = sanitizeRemindDaysBefore(o.optionalInt("remindDaysBefore", 0)),
-                        remindLeadDays = o.optionalNullableString("remindLeadDays"),
-                        reminderTimeMinutesOfDay = sanitizeReminderTimeMinutesOfDay(o.optionalInt("reminderTimeMinutesOfDay", 480)),
-                        remindEnabled = o.optionalBoolean("remindEnabled", false),
-                        syncToScheduleEnabled = o.optionalBoolean("syncToScheduleEnabled", false),
-                        scheduleEventId = null,
-                        targetCalendarId = null,
-                        lastScheduleSyncAt = null,
-                        lastScheduleSyncError = null,
-                        createdAt = o.optionalLong("createdAt", System.currentTimeMillis()),
-                        isLunar = o.optionalBoolean("isLunar", false),
-                        isArchived = repeatType == REPEAT_NONE && o.optionalBoolean("isArchived", false),
-                        imagePath = if (archive) o.optionalNullableString("imagePath") else null
-                    ).sanitizedReminderConfig()
-                )
+                list.add(parseSingleEventJsonObject(arr.getJSONObject(i), archive = archive, drafts = drafts))
             } catch (_: Exception) {
                 errorCount++
             }
@@ -107,6 +69,49 @@ internal fun parseEventsJson(json: String, archive: Boolean): ParseResult {
         return ParseResult(emptyList(), -1)
     }
     return ParseResult(list, errorCount, drafts)
+}
+
+internal fun parseSingleEventJsonObject(
+    o: JSONObject,
+    archive: Boolean,
+    drafts: MutableMap<String, ImportedCategoryDraft>
+): Event {
+    val repeatType = normalizeRepeatType(o.optionalString("repeatType", REPEAT_NONE))
+    val title = if (archive) {
+        (o.get("title") as? String)?.takeIf(String::isNotBlank) ?: error("Empty title in backup")
+    } else o.requiredString("title")
+    val date = o.requiredLong("date").also {
+        require(it >= MIN_EVENT_DATE_MILLIS) { "Date before 1900" }
+    }
+    val category = o.requiredString("category")
+    if (category !in VALID_CATEGORIES) {
+        require(isCustomCategoryId(category)) { "Unknown category" }
+        val name = normalizeCategoryName(o.requiredString("categoryName"))
+        require(name.isNotEmpty()) { "Empty category name" }
+        drafts.putIfAbsent(category, ImportedCategoryDraft(name, o.optionalNullableString("categoryColorHex")))
+    }
+    return Event(
+        id = if (archive) o.getInt("id").also { require(it > 0) } else 0,
+        title = title,
+        date = date,
+        category = category,
+        note = o.optionalString("note", ""),
+        colorHex = o.optionalNullableString("colorHex"),
+        repeatType = repeatType,
+        remindDaysBefore = sanitizeRemindDaysBefore(o.optionalInt("remindDaysBefore", 0)),
+        remindLeadDays = o.optionalNullableString("remindLeadDays"),
+        reminderTimeMinutesOfDay = sanitizeReminderTimeMinutesOfDay(o.optionalInt("reminderTimeMinutesOfDay", 480)),
+        remindEnabled = o.optionalBoolean("remindEnabled", false),
+        syncToScheduleEnabled = o.optionalBoolean("syncToScheduleEnabled", false),
+        scheduleEventId = null,
+        targetCalendarId = null,
+        lastScheduleSyncAt = null,
+        lastScheduleSyncError = null,
+        createdAt = o.optionalLong("createdAt", System.currentTimeMillis()),
+        isLunar = o.optionalBoolean("isLunar", false),
+        isArchived = repeatType == REPEAT_NONE && o.optionalBoolean("isArchived", false),
+        imagePath = if (archive) o.optionalNullableString("imagePath") else null
+    ).sanitizedReminderConfig()
 }
 
 data class ImportCategoryResolution(
@@ -222,8 +227,8 @@ fun List<Event>.toCsvString(): String {
                 e.date.toString(),
                 escapeCsvField(e.category),
                 escapeCsvField(e.note),
-                e.colorHex ?: "",
-                e.repeatType,
+                escapeCsvField(e.colorHex.orEmpty()),
+                escapeCsvField(e.repeatType),
                 e.remindDaysBefore.toString(),
                 e.reminderTimeMinutesOfDay.toString(),
                 e.remindEnabled.toString(),

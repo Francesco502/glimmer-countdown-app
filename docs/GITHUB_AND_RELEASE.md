@@ -13,6 +13,11 @@ git status --short
 git add <已核对的本版文件>
 git commit -m "release: prepare Glimmer v4.3.5"
 git push origin main
+```
+
+等待该精确 `main` 提交对应的源码 CI（`.github/workflows/android-ci.yml`）全部通过后，再在该提交上创建并推送不可变标签：
+
+```bash
 git tag -a v4.3.5 -m "Release v4.3.5"
 git push origin v4.3.5
 ```

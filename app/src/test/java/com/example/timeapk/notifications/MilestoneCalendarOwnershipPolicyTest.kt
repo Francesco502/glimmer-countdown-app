@@ -477,4 +477,33 @@ class MilestoneCalendarOwnershipPolicyTest {
             )
         )
     }
+
+    @Test
+    fun globalCleanupPreservesConcurrentAndRefreshedEventOwnership() {
+        val observed = MilestoneOwnershipRegistryState(
+            exactEventIds = setOf(41, 42),
+            inflightEventIds = setOf(41),
+            legacyScanPending = true,
+            initialized = true,
+            generation = 2L,
+            eventVersions = mapOf(41 to 1L, 42 to 2L)
+        )
+        val mutatedDuringCleanup = observed.copy(
+            exactEventIds = observed.exactEventIds + 99,
+            inflightEventIds = observed.inflightEventIds + setOf(42, 99),
+            generation = 4L,
+            eventVersions = mapOf(41 to 1L, 42 to 3L, 99 to 4L)
+        )
+
+        val cleared = clearObservedMilestoneOwnership(
+            current = mutatedDuringCleanup,
+            observedExactIds = observed.exactEventIds,
+            observedInflightIds = observed.inflightEventIds,
+            observedGeneration = observed.generation
+        )
+
+        assertEquals(setOf(42, 99), cleared.exactEventIds)
+        assertEquals(setOf(42, 99), cleared.inflightEventIds)
+        assertEquals(mapOf(42 to 3L, 99 to 4L), cleared.eventVersions)
+    }
 }

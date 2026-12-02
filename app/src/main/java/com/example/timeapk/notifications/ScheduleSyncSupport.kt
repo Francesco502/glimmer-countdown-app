@@ -236,3 +236,150 @@ internal fun syncAfterWritableCalendarDiscovery(
         }
     }
 }
+
+internal data class ReconciledReminderEntryInput(
+    val key: String,
+    val triggerAtMillis: Long
+)
+
+internal fun reconcileReminderSeriesEntries(
+    event: Event,
+    targetCalendarId: Long,
+    expectedEntries: List<ReconciledReminderEntryInput>,
+    existingEntries: List<ExistingReminderEntry>,
+    lastSyncAt: Long,
+    upsertEntry: (entry: ReconciledReminderEntryInput, reusableSameCalendarId: Long?) -> Long?,
+    cleanupSeries: (expectedEntriesPresent: Boolean, staleIds: Set<Long>) -> CalendarCleanupResult,
+    onAllNewEntriesFailedWithoutPreservedExisting: () -> ScheduleSyncManager.ScheduleSyncResult
+): ScheduleSyncManager.ScheduleSyncResult {
+    var failedEntries = 0
+    val existingByKey = existingEntries.mapNotNull { entry ->
+        entry.key?.let { key -> key to entry }
+    }.toMap()
+    val allExistingIds = existingEntries.map { it.calendarEventId }.toMutableSet()
+    val usedIds = mutableSetOf<Long>()
+    var primaryId: Long? = null
+    var preservedFallbackId: Long? = null
+    var preservedFallbackCalendarId: Long? = null
+
+    expectedEntries.sortedBy { it.triggerAtMillis }.forEach { entry ->
+        val existingEntry = existingByKey[entry.key]
+        val reusableSameCalendarId = if (
+            existingEntry != null &&
+            existingEntry.calendarId == targetCalendarId
+        ) {
+            existingEntry.calendarEventId
+        } else {
+            null
+        }
+        val syncedId = upsertEntry(entry, reusableSameCalendarId)
+        if (syncedId != null) {
+            usedIds += syncedId
+            if (primaryId == null) {
+                primaryId = syncedId
+            }
+        } else {
+            failedEntries += 1
+            if (existingEntry != null) {
+                // Keep the previous working entry intact when migration or update fails.
+                usedIds += existingEntry.calendarEventId
+                if (preservedFallbackId == null) {
+                    preservedFallbackId = existingEntry.calendarEventId
+                    preservedFallbackCalendarId = existingEntry.calendarId
+                }
+            }
+        }
+    }
+
+    val cleanupResult = cleanupSeries(
+        expectedEntries.isNotEmpty(),
+        allExistingIds - usedIds
+    )
+    if (!cleanupResult.isSuccess) {
+        return ScheduleSyncManager.scheduleSyncResultAfterCleanup(
+            event = event,
+            primaryScheduleEventId = primaryId ?: preservedFallbackId,
+            targetCalendarId = if (primaryId != null) {
+                targetCalendarId
+            } else {
+                preservedFallbackCalendarId ?: targetCalendarId
+            },
+            lastSyncAt = lastSyncAt,
+            cleanupResult = cleanupResult,
+            baseError = if (failedEntries > 0) "$failedEntries calendar entry sync(s) failed" else null
+        )
+    }
+
+    if (expectedEntries.isNotEmpty() && primaryId == null) {
+        if (preservedFallbackId != null) {
+            return ScheduleSyncManager.ScheduleSyncResult(
+                primaryScheduleEventId = preservedFallbackId,
+                targetCalendarId = preservedFallbackCalendarId ?: event.targetCalendarId,
+                lastSyncAt = lastSyncAt,
+                error = "$failedEntries calendar entry sync(s) failed"
+            )
+        }
+        return onAllNewEntriesFailedWithoutPreservedExisting()
+    }
+
+    val partialFailureError = if (failedEntries > 0) {
+        "$failedEntries calendar entry sync(s) failed"
+    } else {
+        null
+    }
+    return ScheduleSyncManager.scheduleSyncResultAfterCleanup(
+        event = event,
+        primaryScheduleEventId = primaryId,
+        targetCalendarId = targetCalendarId.takeIf { expectedEntries.isNotEmpty() },
+        lastSyncAt = lastSyncAt,
+        cleanupResult = cleanupResult,
+        baseError = partialFailureError
+    )
+}
+
+internal fun buildReminderMetadataCandidatesFromActive(
+    activeCalendarByEventId: Map<Long, Long?>?,
+    loadPropertiesByEventId: (List<Long>) -> Map<Long, Map<String, String>>?
+): List<ReminderDiscoveryMetadataCandidate>? {
+    val activeMap = activeCalendarByEventId ?: return null
+    val activeIds = activeMap.keys.toList()
+    if (activeIds.isEmpty()) return emptyList()
+    val propsByEventId = loadPropertiesByEventId(activeIds) ?: return null
+    return propsByEventId.map { (candidateId, properties) ->
+        ReminderDiscoveryMetadataCandidate(
+            calendarEventId = candidateId,
+            kind = properties["timeapk_kind"],
+            occurrenceEpochDay = properties["timeapk_occ_epoch_day"]?.toLongOrNull(),
+            daysLeft = properties["timeapk_days_left"]?.toIntOrNull(),
+            calendarId = activeMap[candidateId]
+        )
+    }
+}
+
+internal data class LegacyReminderInsertOutcome(
+    val insertedIds: List<Long>,
+    val failedCount: Int
+)
+
+internal fun scheduleSyncResultAfterLegacyInsert(
+    event: Event,
+    targetCalendarId: Long,
+    lastSyncAt: Long,
+    outcome: LegacyReminderInsertOutcome,
+    cleanupResult: CalendarCleanupResult
+): ScheduleSyncManager.ScheduleSyncResult? {
+    val primaryId = outcome.insertedIds.firstOrNull() ?: return null
+    val partialError = if (outcome.failedCount > 0) {
+        "${outcome.failedCount} calendar entry sync(s) failed"
+    } else {
+        null
+    }
+    return ScheduleSyncManager.scheduleSyncResultAfterCleanup(
+        event = event,
+        primaryScheduleEventId = primaryId,
+        targetCalendarId = targetCalendarId,
+        lastSyncAt = lastSyncAt,
+        cleanupResult = cleanupResult,
+        baseError = partialError
+    )
+}

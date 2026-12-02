@@ -107,45 +107,82 @@ class TimeApplication : Application() {
 
     private val _updateDownloadState = MutableStateFlow(UpdateDownloadState())
     val updateDownloadState: StateFlow<UpdateDownloadState> = _updateDownloadState.asStateFlow()
+    private val updateDownloadLock = Any()
     private var updateDownloadJob: Job? = null
+    private var cancellingDownloadJob: Job? = null
+    private var updateDownloadGeneration: Long = 0L
     @Volatile
     private var pendingUpdateInstall = false
 
+    private fun isCurrentUpdateDownload(generation: Long): Boolean = synchronized(updateDownloadLock) {
+        updateDownloadGeneration == generation
+    }
+
     /** Starts (or joins) the single in-flight update download; survives leaving the About screen. */
     fun startUpdateDownload(downloadUrl: String, expectedSha256: String?) {
-        if (_updateDownloadState.value.downloading) return
-        _updateDownloadState.value = UpdateDownloadState(downloading = true)
-        updateDownloadJob = appScope.launch {
-            try {
-                val outcome = UpdateInstaller.downloadAndInstall(
-                    context = this@TimeApplication,
-                    downloadUrl = downloadUrl,
-                    expectedSha256 = expectedSha256
-                ) { progress ->
-                    _updateDownloadState.value = _updateDownloadState.value.copy(progress = progress)
+        var generation = 0L
+        var previousCancelledJob: Job? = null
+        val launchedJob = synchronized(updateDownloadLock) {
+            if (updateDownloadJob?.isActive == true || _updateDownloadState.value.downloading) return
+            generation = ++updateDownloadGeneration
+            previousCancelledJob = cancellingDownloadJob
+            _updateDownloadState.value = UpdateDownloadState(downloading = true)
+            appScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    previousCancelledJob?.join()
+                    if (!isCurrentUpdateDownload(generation)) return@launch
+                    val outcome = UpdateInstaller.downloadAndInstall(
+                        context = this@TimeApplication,
+                        downloadUrl = downloadUrl,
+                        expectedSha256 = expectedSha256
+                    ) { progress ->
+                        if (isCurrentUpdateDownload(generation)) {
+                            _updateDownloadState.value = _updateDownloadState.value.copy(progress = progress)
+                        }
+                    }
+                    if (isCurrentUpdateDownload(generation)) {
+                        if (outcome == UpdateInstallOutcome.NEEDS_FOREGROUND) {
+                            pendingUpdateInstall = true
+                        }
+                        _updateDownloadState.value = UpdateDownloadState(outcome = outcome)
+                    }
+                } catch (cancelled: CancellationException) {
+                    if (isCurrentUpdateDownload(generation)) {
+                        _updateDownloadState.value = UpdateDownloadState()
+                    }
+                    throw cancelled
+                } finally {
+                    synchronized(updateDownloadLock) {
+                        if (updateDownloadGeneration == generation) {
+                            updateDownloadJob = null
+                        }
+                        if (cancellingDownloadJob?.isCompleted == true) {
+                            cancellingDownloadJob = null
+                        }
+                    }
                 }
-                if (outcome == UpdateInstallOutcome.NEEDS_FOREGROUND) {
-                    pendingUpdateInstall = true
-                }
-                _updateDownloadState.value = UpdateDownloadState(outcome = outcome)
-            } catch (cancelled: CancellationException) {
-                _updateDownloadState.value = UpdateDownloadState()
-                throw cancelled
-            } finally {
-                updateDownloadJob = null
-            }
+            }.also { updateDownloadJob = it }
         }
+        launchedJob.start()
     }
 
     fun cancelUpdateDownload() {
-        updateDownloadJob?.cancel(CancellationException("User cancelled update download"))
-        updateDownloadJob = null
-        _updateDownloadState.value = UpdateDownloadState()
+        val jobToCancel = synchronized(updateDownloadLock) {
+            updateDownloadGeneration += 1L
+            val current = updateDownloadJob
+            if (current != null && !current.isCompleted) {
+                cancellingDownloadJob = current
+            }
+            updateDownloadJob = null
+            _updateDownloadState.value = UpdateDownloadState()
+            current
+        }
+        jobToCancel?.cancel(CancellationException("User cancelled update download"))
     }
 
     /** Called from Activity.onResume: installs a verified APK that finished downloading in background. */
     fun installPendingUpdate(context: Context) {
-        if (!pendingUpdateInstall) return
+        if (!pendingUpdateInstall && !UpdateInstaller.hasPendingDownloadedApk(context)) return
         if (UpdateInstaller.installDownloadedApk(context)) {
             pendingUpdateInstall = false
             clearUpdateOutcome()
@@ -173,18 +210,29 @@ class TimeApplication : Application() {
         }
     }
 
+    internal fun syncPlatformLocaleIfNeeded(enqueueRescheduleOnChange: Boolean) {
+        val systemMode = LocaleUtils.platformLocaleMode(this) ?: return
+        LocaleUtils.syncMirrorFromSystem(this)
+        appScope.launch {
+            if (userPrefs.languageModeFlow.first() != systemMode) {
+                userPrefs.setLanguageMode(systemMode)
+                ReminderNotificationDelivery.ensureChannels(this@TimeApplication)
+                WidgetUpdater.refreshCountdownWidgets(this@TimeApplication)
+                if (enqueueRescheduleOnChange) {
+                    RescheduleAllWorker.enqueue(this@TimeApplication, "manual_language_changed")
+                }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         lastUiModeNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         lastFontScale = resources.configuration.fontScale
         lastLocaleTag = resources.configuration.locales.toLanguageTags()
         ReminderNotificationDelivery.ensureChannels(this)
-        LocaleUtils.syncMirrorFromSystem(this)
+        syncPlatformLocaleIfNeeded(enqueueRescheduleOnChange = true)
         appScope.launch {
-            val systemMode = LocaleUtils.platformLocaleMode(this@TimeApplication)
-            if (systemMode != null && userPrefs.languageModeFlow.first() != systemMode) {
-                userPrefs.setLanguageMode(systemMode)
-            }
             val exactEnabled = userPrefs.exactRemindersEnabledFlow.first()
             if (ExactReminderPreferenceMirror.isEnabled(this@TimeApplication) != exactEnabled) {
                 ExactReminderPreferenceMirror.setEnabled(this@TimeApplication, exactEnabled)
@@ -197,6 +245,19 @@ class TimeApplication : Application() {
         appScope.launch { AppShortcutManager.observePinnedEvents(this@TimeApplication) }
         appScope.launch(Dispatchers.IO) {
             UpdateInstaller.cleanupStaleUpdates(this@TimeApplication)
+            runCatching {
+                if (!backupImportInProgress.value) {
+                    cacheDir.listFiles()?.forEach { entry ->
+                        if (entry.isDirectory && entry.name.startsWith("backup-stage-")) {
+                            entry.deleteRecursively()
+                        }
+                    }
+                }
+            }
+        }
+        appScope.launch(Dispatchers.IO) {
+            // Allow launcher widget-restore broadcasts to remap IDs before pruning orphaned configs.
+            kotlinx.coroutines.delay(5_000L)
             runCatching {
                 val activeListIds = CountdownAppWidgetProvider.getAppWidgetIds(this@TimeApplication).toSet()
                 val activeSingleIds = SingleEventWidgetProvider.getAppWidgetIds(this@TimeApplication).toSet()
@@ -235,7 +296,7 @@ class TimeApplication : Application() {
         val localeTag = newConfig.locales.toLanguageTags()
         val localeChanged = localeTag != lastLocaleTag && lastLocaleTag.isNotEmpty()
         if (localeChanged) {
-            LocaleUtils.syncMirrorFromSystem(this)
+            syncPlatformLocaleIfNeeded(enqueueRescheduleOnChange = true)
             ReminderNotificationDelivery.ensureChannels(this)
         }
         if ((lastUiModeNight != current && lastUiModeNight != -1) ||

@@ -143,6 +143,44 @@ class RescheduleAllWorkerOwnershipContractTest {
         assertEquals(71L, updated.scheduleEventId)
     }
 
+    @Test
+    fun olderWorkerCompletion_doesNotClearNewerForceRebuildGeneration() {
+        val generationAtStart = 1L
+        val generationEnqueuedMidRun = 2L
+        val completedGeneration = resolvedCompletedForceGeneration(
+            currentCompleted = 0L,
+            observedPending = generationAtStart
+        )
+
+        assertEquals(1L, completedGeneration)
+        assertTrue(
+            isForceRebuildPending(
+                pendingGeneration = generationEnqueuedMidRun,
+                completedGeneration = completedGeneration,
+                legacyPendingFlag = false
+            )
+        )
+        assertFalse(
+            isForceRebuildPending(
+                pendingGeneration = generationEnqueuedMidRun,
+                completedGeneration = resolvedCompletedForceGeneration(
+                    currentCompleted = completedGeneration,
+                    observedPending = generationEnqueuedMidRun
+                ),
+                legacyPendingFlag = false
+            )
+        )
+    }
+
+    @Test
+    fun workerFingerprintIncludesSystemTimezoneId() {
+        val source = source("RescheduleAllWorker.kt")
+
+        assertTrue(source.contains("ZoneId.systemDefault().id"))
+        assertTrue(source.contains("KEY_PENDING_FORCE_GENERATION"))
+        assertTrue(source.contains("KEY_COMPLETED_FORCE_GENERATION"))
+    }
+
     private fun source(name: String): String {
         return sourceAt("notifications/$name")
     }

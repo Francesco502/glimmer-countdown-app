@@ -156,6 +156,32 @@ class ReminderDiscoveryPolicyTest {
         }
     }
 
+    @Test
+    fun activeEventQueryFailureAbortsMetadataDiscoveryInsteadOfUsingUnverifiedIds() {
+        val discovery = discoverExistingReminderEntries(
+            readGranted = true,
+            queryDescriptionCandidates = { emptyList() },
+            queryMetadataCandidates = {
+                buildReminderMetadataCandidatesFromActive(
+                    activeCalendarByEventId = null,
+                    loadPropertiesByEventId = { error("Properties query must not run after DELETED=0 cursor failure") }
+                )
+            },
+            eventId = 7
+        )
+
+        var mutationCalls = 0
+        val result = syncAfterReminderDiscovery(ownedEvent(), 1_234L, discovery) {
+            mutationCalls += 1
+            error("Mutations must not run when active event check fails")
+        }
+
+        assertEquals("Calendar extended-properties query returned no cursor", result.error)
+        assertEquals(183L, result.primaryScheduleEventId)
+        assertEquals(5L, result.targetCalendarId)
+        assertEquals(0, mutationCalls)
+    }
+
     private fun ownedEvent() = Event(
         id = 7,
         title = "owned",

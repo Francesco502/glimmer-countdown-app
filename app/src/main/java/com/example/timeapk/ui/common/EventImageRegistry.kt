@@ -52,7 +52,10 @@ internal class EventImageRegistry(
 
     /** The reference loader runs under the same lock as ownership changes and deletion. */
     @Synchronized
-    fun cleanup(referencedFiles: () -> Set<String>): Boolean {
+    fun cleanup(
+        orphanRetentionMillis: Long? = null,
+        referencedFiles: () -> Set<String>
+    ): Boolean {
         if (unsafe) return false
         return try {
             val state = read()
@@ -64,6 +67,19 @@ internal class EventImageRegistry(
                 if (name !in referenced && now >= since && now - since >= GRACE_PERIOD_MILLIS) {
                     val file = imageFile(name)
                     if (!file.exists() || (file.isFile && file.delete())) state.candidates.remove(name)
+                }
+            }
+            if (orphanRetentionMillis != null) {
+                val orphanCutoff = now - orphanRetentionMillis
+                images.listFiles()?.forEach { file ->
+                    if (file.isFile &&
+                        validName(file.name) &&
+                        file.name !in referenced &&
+                        file.name !in state.candidates &&
+                        file.lastModified() < orphanCutoff
+                    ) {
+                        file.delete()
+                    }
                 }
             }
             write(state)

@@ -232,11 +232,11 @@ fun EventInputForm(
     }
 
     var showCustomColorDialog by remember { mutableStateOf(false) }
-    
+
     if (showCustomColorDialog) {
         SongColorSpectrumDialog(
             initialColor = eventDetails.colorHex,
-            onColorSelected = { 
+            onColorSelected = {
                 onValueChange(eventDetails.copy(colorHex = it))
                 showCustomColorDialog = false
             },

@@ -11,8 +11,15 @@ internal data class LocaleMirrorMigrationDecision(
 
 internal fun resolveLocaleMirrorMigration(
     storedMode: Int,
-    mirroredMode: Int?
+    mirroredMode: Int?,
+    platformMode: Int? = null
 ): LocaleMirrorMigrationDecision {
+    if (platformMode != null) {
+        return LocaleMirrorMigrationDecision(
+            writeMirror = mirroredMode != platformMode,
+            recreateActivity = false
+        )
+    }
     val writeMirror = mirroredMode == null || mirroredMode != storedMode
     return LocaleMirrorMigrationDecision(
         writeMirror = writeMirror,

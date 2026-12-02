@@ -198,13 +198,6 @@ fun DetailScreen(
     val dateStr = targetLocalDate.format(dateFormatter)
     val categoryName = categoryLabel(eventState.event.category)
     val heroImage = rememberEventImage(eventState.event.imagePath, 1200)
-    val shareBackgroundImage by produceState<Bitmap?>(null, eventState.event.imagePath, showShareDialog) {
-        value = if (showShareDialog) {
-            eventState.event.imagePath?.let { EventImageStore.loadBitmap(context, it, 1200) }
-        } else {
-            null
-        }
-    }
     val repeatLabel = when (eventState.event.repeatType) {
         REPEAT_DAILY -> stringResource(R.string.repeat_daily)
         REPEAT_WEEKLY -> stringResource(R.string.repeat_weekly)
@@ -248,12 +241,12 @@ fun DetailScreen(
     var sharePaper by rememberSaveable(eventState.event.id) { mutableStateOf(SharePaper.Xuan) }
     var shareLunar by rememberSaveable(eventState.event.id) { mutableStateOf(eventState.event.isLunar) }
     var shareNote by rememberSaveable(eventState.event.id) { mutableStateOf(false) }
-    val shareTypeface by produceState<android.graphics.Typeface?>(null, context, fontPreset, showShareDialog) {
-        value = if (!showShareDialog) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                when (fontPreset) {
+    val shareAssets by produceState<ShareCardAssets?>(null, context, eventState.event.imagePath, fontPreset, showShareDialog) {
+        value = null
+        if (showShareDialog) {
+            value = withContext(Dispatchers.IO) {
+                val background = eventState.event.imagePath?.let { EventImageStore.loadBitmap(context, it, 1200) }
+                val typeface = when (fontPreset) {
                     FONT_PRESET_DEFAULT -> android.graphics.Typeface.DEFAULT
                     FONT_PRESET_SYSTEM_SERIF -> android.graphics.Typeface.SERIF
                     FONT_PRESET_SYSTEM_SANS -> android.graphics.Typeface.SANS_SERIF
@@ -261,9 +254,11 @@ fun DetailScreen(
                     FONT_PRESET_NOTO_SERIF_SC -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
                     else -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
                 }
+                ShareCardAssets(backgroundImage = background, typeface = typeface)
             }
         }
     }
+    val shareAssetsReady = shareAssets != null
     val shareData = buildEventShareCardData(
         title = eventState.event.title,
         categoryLabel = categoryName,
@@ -272,10 +267,10 @@ fun DetailScreen(
         timeLabel = timeDisplay.label,
         accentColor = detailBaseColor,
         brandText = stringResource(R.string.app_name),
-        backgroundImage = shareBackgroundImage
+        backgroundImage = shareAssets?.backgroundImage
     ).copy(
         paper = sharePaper,
-        typeface = shareTypeface,
+        typeface = shareAssets?.typeface,
         lunarText = if (shareLunar) formatLunarDateString(targetLocalDate, context) else null,
         note = eventState.event.note.trim().take(240).takeIf { shareNote && it.isNotEmpty() }
     )
@@ -352,9 +347,9 @@ fun DetailScreen(
                 Spacer(modifier = Modifier.width(4.dp))
                 SongDialogButton(
                     text = stringResource(R.string.share_save_image),
-                    enabled = !shareInProgress,
+                    enabled = !shareInProgress && shareAssetsReady,
                     onClick = {
-                        if (!shareInProgress) {
+                        if (!shareInProgress && shareAssetsReady) {
                             shareInProgress = true
                             scope.launch {
                                 val savedUri = try {
@@ -382,9 +377,9 @@ fun DetailScreen(
                 Spacer(modifier = Modifier.width(4.dp))
                 SongDialogButton(
                     text = stringResource(R.string.share_send_image),
-                    enabled = !shareInProgress,
+                    enabled = !shareInProgress && shareAssetsReady,
                     onClick = {
-                        if (!shareInProgress) {
+                        if (!shareInProgress && shareAssetsReady) {
                             shareInProgress = true
                             scope.launch {
                                 val shared = try {
@@ -634,3 +629,7 @@ private fun detailTimeDisplay(
     }
 }
 
+private data class ShareCardAssets(
+    val backgroundImage: Bitmap? = null,
+    val typeface: android.graphics.Typeface? = null
+)

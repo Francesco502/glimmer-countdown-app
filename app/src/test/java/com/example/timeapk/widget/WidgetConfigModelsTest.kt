@@ -204,4 +204,19 @@ class WidgetConfigModelsTest {
         assertFalse(decodeWidgetInstanceConfigs(removed).containsKey(101))
         assertEquals(second, decodeWidgetInstanceConfigs(removed)[202])
     }
+
+    @Test
+    fun widgetIdRemap_preservesSelectionsAndHandlesChainedIdsWithoutClobbering() {
+        val mapping = buildWidgetIdRemap(
+            oldWidgetIds = intArrayOf(10, 20, -1, 30),
+            newWidgetIds = intArrayOf(20, 30, 99, 30)
+        )
+        assertEquals(mapOf(10 to 20, 20 to 30), mapping)
+
+        val selections = mapOf(10 to 501, 20 to 502, 40 to 504)
+        assertEquals(
+            mapOf(20 to 501, 30 to 502, 40 to 504),
+            remapWidgetIdMap(selections, mapping)
+        )
+    }
 }

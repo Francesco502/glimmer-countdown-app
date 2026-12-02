@@ -604,6 +604,21 @@ class EventJsonTest {
         }.toByteArray()
     }
 
+    @Test
+    fun csvExport_escapesColorHexImportedFromJson() {
+        val json = """[{"title":"Painted","date":1700000000000,"category":"other","colorHex":"a,b\"c"}]"""
+        val parsed = parseEventsFromJson(json)
+        assertEquals(0, parsed.errorCount)
+        assertEquals(1, parsed.events.size)
+
+        val csvLines = parsed.events.toCsvString().split('\n')
+        assertEquals(2, csvLines.size)
+        assertEquals(
+            "Painted,1700000000000,other,,\"a,b\"\"c\",none,0,480,false,false,${parsed.events.single().createdAt},false,false,",
+            csvLines[1]
+        )
+    }
+
     private fun alignToFour(value: Int): Int = ((value + 3) / 4) * 4
 
     private fun utcDateMillis(date: LocalDate): Long =

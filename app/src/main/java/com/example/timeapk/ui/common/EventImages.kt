@@ -115,8 +115,9 @@ object EventImageStore {
                 // abort the cleanup to prevent误删.
                 throw IllegalStateException("Failed to retrieve referenced images for cleanup", e)
             }
-            val released = runCatching { registry(context).cleanup { referenced } }.getOrDefault(false)
-            runCatching { sweepUnreferencedImages(context, referenced) }
+            val released = runCatching {
+                registry(context).cleanup(orphanRetentionMillis = ORPHAN_RETENTION_MS) { referenced }
+            }.getOrDefault(false)
             cache.evictAll()
             released
         }
@@ -206,25 +207,6 @@ object EventImageStore {
     }
 
     private const val ORPHAN_RETENTION_MS = 7L * 24 * 60 * 60 * 1000
-    private val GENERATED_NAME = Regex("^[0-9a-f]{32}\\.jpg$")
-
-    /**
-     * Removes app-generated images that no event references and that have been idle past the
-     * grace period. Covers images left behind by a restored backup (the lifecycle registry lives
-     * in noBackupFilesDir and does not migrate with the backup).
-     */
-    private fun sweepUnreferencedImages(context: Context, referenced: Set<String>) {
-        val cutoff = System.currentTimeMillis() - ORPHAN_RETENTION_MS
-        directory(context).listFiles()?.forEach { file ->
-            if (file.isFile &&
-                GENERATED_NAME.matches(file.name) &&
-                file.name !in referenced &&
-                file.lastModified() < cutoff
-            ) {
-                file.delete()
-            }
-        }
-    }
 
     internal fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
         var sample = 1
