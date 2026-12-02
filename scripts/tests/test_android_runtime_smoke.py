@@ -72,6 +72,19 @@ class UpgradeVersionTest(unittest.TestCase):
                 smoke.seek = lambda *args, **kwargs: row
                 self.assertEqual(date, smoke.date_text())
 
+    def test_date_text_keeps_scrolling_past_top_clipped_date_row(self):
+        smoke = object.__new__(smoke_module.Smoke)
+        smoke.last_xml = None
+        clipped = smoke_module.UiTree('''<hierarchy><node package="com.example.timeapk" class="android.widget.ScrollView" scrollable="true" bounds="[0,231][1080,1597]"><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[84,168][999,289]"><node package="com.example.timeapk" text="日期" bounds="[84,231][389,249]"/><node package="com.example.timeapk" text="岁次 丙午 十月 廿四" bounds="[700,231][999,277]"/></node></node></hierarchy>''')
+        full = smoke_module.UiTree('''<hierarchy><node package="com.example.timeapk" class="android.widget.ScrollView" scrollable="true" bounds="[0,231][1080,1597]"><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[84,681][999,783]"><node package="com.example.timeapk" text="日期" bounds="[84,710][389,755]"/><node package="com.example.timeapk" text="2026.12.02" bounds="[818,681][999,734]"/><node package="com.example.timeapk" text="岁次 丙午 十月 廿四" bounds="[700,734][999,783]"/></node></node></hierarchy>''')
+        trees = iter([clipped, full])
+        swipes = []
+        smoke.tree = lambda: next(trees)
+        smoke.run = lambda *args, **kwargs: swipes.append(args)
+        self.assertEqual("2026.12.02", smoke.date_text())
+        self.assertEqual(1, len(swipes))
+        self.assertIn("swipe", swipes[0])
+
     def test_upgrade_requires_434_baseline_and_435_candidate(self):
         self.assertEqual(("4.3.4", "34"), smoke_module.UPGRADE_BASELINE)
         self.assertEqual(("4.3.5", "35"), smoke_module.UPGRADE_CANDIDATE)

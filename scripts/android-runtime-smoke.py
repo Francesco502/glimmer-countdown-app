@@ -442,9 +442,22 @@ class Smoke:
 
     def date_text(self):
         labels = ("Date", "日期")
-        row = self.seek("labelled date row", lambda tree: tree.action(labels), scroll=True, upward=True)
+        date_pattern = re.compile(r"\d{4}([.-])\d{2}\1\d{2}")
+
+        def find_row(tree):
+            row = tree.action(labels)
+            if row is None:
+                return None
+            # Keep scrolling upward if the top of the date row (and its solar date)
+            # is still clipped above the scroll container viewport.
+            return row if any(
+                date_pattern.fullmatch(node.get("text", "").strip())
+                for node in row.iter("node")
+            ) else None
+
+        row = self.seek("labelled date row", find_row, scroll=True, upward=True)
         values = {node.get("text", "").strip() for node in row.iter("node")
-                  if re.fullmatch(r"\d{4}([.-])\d{2}\1\d{2}", node.get("text", "").strip())}
+                  if date_pattern.fullmatch(node.get("text", "").strip())}
         if len(values) != 1:
             raise SmokeFailure("Date row did not expose one stable date value: " + repr(values))
         return next(iter(values))
