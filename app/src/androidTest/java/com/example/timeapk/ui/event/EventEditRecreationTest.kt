@@ -79,19 +79,35 @@ class EventEditRecreationTest {
         // Only legacy devices need this IME synchronization after recreation.
         // Modern devices use Back below without Espresso's legacy result callback.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) closeSoftKeyboard()
-        pressBack()
-        composeRule.waitForIdle()
         val discardDialog = composeRule.onAllNodes(hasText(discardTitle))
-        // Compose can be idle while the system is still dismissing the restored IME.
-        if (discardDialog.fetchSemanticsNodes().isEmpty()) {
-            composeRule.onNode(hasSetTextAction() and hasText(UPDATED_TITLE)).assertExists()
+        fun isImeVisible(): Boolean = composeRule.runOnUiThread {
             val decorView = composeRule.activity.window.decorView
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.runOnUiThread {
-                    ViewCompat.getRootWindowInsets(decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
+            ViewCompat.getRootWindowInsets(decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        repeat(4) { attempt ->
+            if (discardDialog.fetchSemanticsNodes().isNotEmpty()) return@repeat
+            if (attempt > 0) {
+                // Keep asserting the unsaved editor stays intact after a Back consumed by IME.
+                composeRule.onNode(hasSetTextAction() and hasText(UPDATED_TITLE)).assertExists()
+            }
+            pressBack()
+            composeRule.waitForIdle()
+            if (discardDialog.fetchSemanticsNodes().isEmpty()) {
+                if (isImeVisible()) {
+                    // Wait for the dismissed IME to finish hiding before sending page Back.
+                    composeRule.waitUntil(timeoutMillis = 5_000) {
+                        discardDialog.fetchSemanticsNodes().isNotEmpty() || !isImeVisible()
+                    }
+                } else {
+                    // A cold-starting IME can swallow Back before its insets report visible.
+                    // Allow a brief settle window so it either shows or the dialog composes.
+                    runCatching {
+                        composeRule.waitUntil(timeoutMillis = 1_500) {
+                            discardDialog.fetchSemanticsNodes().isNotEmpty() || isImeVisible()
+                        }
+                    }
                 }
             }
-            if (discardDialog.fetchSemanticsNodes().isEmpty()) pressBack()
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             discardDialog.fetchSemanticsNodes().isNotEmpty()

@@ -1,10 +1,13 @@
 package com.example.timeapk.ui.event
 
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.AnnotatedString
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -63,11 +69,35 @@ class EventEntryImeInputTest {
         composeRule.activityRule.scenario.recreate()
         composeRule.onNode(hasSetTextAction() and hasText(EXPECTED_TITLE)).assertExists()
 
-        pressBack()
-        composeRule.waitForIdle()
-        if (composeRule.onAllNodes(hasText(discardTitle)).fetchSemanticsNodes().isEmpty()) {
-            composeRule.onNode(hasSetTextAction() and hasText(EXPECTED_TITLE)).assertExists()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) closeSoftKeyboard()
+        val discardDialog = composeRule.onAllNodes(hasText(discardTitle))
+        fun isImeVisible(): Boolean = composeRule.runOnUiThread {
+            val decorView = composeRule.activity.window.decorView
+            ViewCompat.getRootWindowInsets(decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        repeat(4) { attempt ->
+            if (discardDialog.fetchSemanticsNodes().isNotEmpty()) return@repeat
+            if (attempt > 0) {
+                composeRule.onNode(hasSetTextAction() and hasText(EXPECTED_TITLE)).assertExists()
+            }
             pressBack()
+            composeRule.waitForIdle()
+            if (discardDialog.fetchSemanticsNodes().isEmpty()) {
+                if (isImeVisible()) {
+                    composeRule.waitUntil(timeoutMillis = 5_000) {
+                        discardDialog.fetchSemanticsNodes().isNotEmpty() || !isImeVisible()
+                    }
+                } else {
+                    runCatching {
+                        composeRule.waitUntil(timeoutMillis = 1_500) {
+                            discardDialog.fetchSemanticsNodes().isNotEmpty() || isImeVisible()
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            discardDialog.fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(discardTitle).assertExists()
         composeRule.onNode(hasSetTextAction() and hasText(EXPECTED_TITLE)).assertExists()
@@ -99,14 +129,32 @@ class EventEntryImeInputTest {
         val note = "OSNote-20261009111042-73c7d7eb"
 
         openEventEntry()
-        composeRule.onNodeWithContentDescription(titleLabel).performClick()
+        val titleNodes = composeRule.onAllNodesWithContentDescription(titleLabel)
+        composeRule.waitUntil(timeoutMillis = 5_000) { titleNodes.fetchSemanticsNodes().isNotEmpty() }
+        val titleField = composeRule.onNodeWithContentDescription(titleLabel)
+        if (titleField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) != true) {
+            titleField.performClick()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            titleField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+        }
+        waitForImeInputReady()
         composeRule.waitForIdle()
         shellInputText(title)
+        val enteredTitle = composeRule.onAllNodes(hasSetTextAction() and hasText(title))
+        composeRule.waitUntil(timeoutMillis = 5_000) { enteredTitle.fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasSetTextAction() and hasText(title)).assertExists()
 
-        composeRule.onNodeWithContentDescription(noteLabel).performScrollTo().performClick()
+        val noteField = composeRule.onNodeWithContentDescription(noteLabel)
+        noteField.performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            noteField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+        }
+        waitForImeInputReady()
         composeRule.waitForIdle()
         shellInputText(note)
+        val enteredNote = composeRule.onAllNodes(hasSetTextAction() and hasText(note))
+        composeRule.waitUntil(timeoutMillis = 5_000) { enteredNote.fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasSetTextAction() and hasText(title)).assertExists()
         composeRule.onNode(hasSetTextAction() and hasText(note)).assertExists()
 
@@ -115,11 +163,30 @@ class EventEntryImeInputTest {
         composeRule.onNode(hasSetTextAction() and hasText(note)).assertExists()
     }
 
+    private fun shellCommand(command: String): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use {
+            it.readBytes().toString(Charsets.UTF_8)
+        }
+    }
+
     private fun shellInputText(value: String) {
         // Exercise the same unpaced native key stream as the host runtime smoke.
-        val output = InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("input text $value")
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+        shellCommand("input text $value")
+    }
+
+    private fun waitForImeInputReady() {
+        var nextDumpUptimeMs = 0L
+        composeRule.waitUntil(timeoutMillis = 15_000) {
+            val hasFocus = composeRule.runOnUiThread { composeRule.activity.currentFocus != null }
+            if (!hasFocus) return@waitUntil false
+            val now = SystemClock.uptimeMillis()
+            if (now < nextDumpUptimeMs) return@waitUntil false
+            nextDumpUptimeMs = now + 150L
+            val imeState = shellCommand("dumpsys input_method")
+            IME_READY_FLAGS.all { it.containsMatchIn(imeState) }
+        }
     }
 
     private fun focusedInputConnection(): InputConnection {
@@ -147,5 +214,10 @@ class EventEntryImeInputTest {
         const val PINYIN_COMPOSING_TEXT = "pin"
         const val COMMITTED_CHINESE_TEXT = "拼"
         const val EXPECTED_TITLE = "拼1"
+        val IME_READY_FLAGS = listOf(
+            Regex("""\bmInputShown=true\b"""),
+            Regex("""\bmInputViewStarted=true\b"""),
+            Regex("""\bmIsInputViewShown=true\b""")
+        )
     }
 }
