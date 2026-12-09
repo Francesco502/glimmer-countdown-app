@@ -461,12 +461,15 @@
     <string name="widget_config_appearance_system">Follow system</string>
     <string name="widget_config_appearance_solid">Paper</string>
     <string name="widget_config_appearance_translucent">Frosted glass</string>
+    <string name="widget_config_appearance_liquid_glass">Liquid glass</string>
     <string name="widget_config_appearance_transparent">Transparent</string>
     <string name="widget_config_appearance_celadon">Celadon</string>
     <string name="widget_config_appearance_seal">Cinnabar seal</string>
     <string name="widget_config_opacity">Background opacity</string>
     <string name="widget_config_opacity_transparent" formatted="false">0% (transparent)</string>
     <string name="widget_config_opacity_opaque" formatted="false">100% (opaque)</string>
+    <string name="widget_config_opacity_glass_clear" formatted="false">0% (clear)</string>
+    <string name="widget_config_opacity_glass_dense" formatted="false">100% (dense)</string>
     <string name="widget_config_percent">%1$d%%</string>
     <string name="widget_config_content_scope">Content</string>
     <string name="widget_config_content_all">All events</string>

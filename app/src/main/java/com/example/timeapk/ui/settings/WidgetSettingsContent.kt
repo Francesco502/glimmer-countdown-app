@@ -13,10 +13,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -50,6 +52,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -76,6 +82,7 @@ import com.example.timeapk.TimeApplication
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongPalette
 import com.example.timeapk.widget.APPEARANCE_CELADON
+import com.example.timeapk.widget.APPEARANCE_LIQUID_GLASS
 import com.example.timeapk.widget.APPEARANCE_SEAL
 import com.example.timeapk.widget.APPEARANCE_SOLID
 import com.example.timeapk.widget.APPEARANCE_SYSTEM
@@ -403,6 +410,7 @@ internal fun WidgetAppearanceOptions(
             APPEARANCE_SYSTEM to stringResource(R.string.widget_config_appearance_system),
             APPEARANCE_SOLID to stringResource(R.string.widget_config_appearance_solid),
             APPEARANCE_TRANSLUCENT to stringResource(R.string.widget_config_appearance_translucent),
+            APPEARANCE_LIQUID_GLASS to stringResource(R.string.widget_config_appearance_liquid_glass),
             APPEARANCE_TRANSPARENT to stringResource(R.string.widget_config_appearance_transparent),
             APPEARANCE_CELADON to stringResource(R.string.widget_config_appearance_celadon),
             APPEARANCE_SEAL to stringResource(R.string.widget_config_appearance_seal)
@@ -413,9 +421,16 @@ internal fun WidgetAppearanceOptions(
         enabled = enabled
     )
     if (widgetAppearanceSupportsOpacity(config.appearancePreset)) {
+        val isLiquidGlass = config.appearancePreset == APPEARANCE_LIQUID_GLASS
         WidgetOpacityControl(
             value = config.backgroundOpacityPercent,
             enabled = enabled,
+            startLabel = stringResource(
+                if (isLiquidGlass) R.string.widget_config_opacity_glass_clear else R.string.widget_config_opacity_transparent
+            ),
+            endLabel = stringResource(
+                if (isLiquidGlass) R.string.widget_config_opacity_glass_dense else R.string.widget_config_opacity_opaque
+            ),
             onValueChange = { onConfigChange(config.copy(backgroundOpacityPercent = it).sanitize()) }
         )
     } else {
@@ -474,12 +489,20 @@ internal val WidgetPreviewSizes: List<Pair<Int, Int>> = listOf(
     1 to 1, 2 to 1, 2 to 2, 3 to 2, 4 to 2, 4 to 3, 4 to 4
 )
 
-/** 只有“跟随系统”与磨砂玻璃两种背景会随不透明度变化。 */
+/** 只有“跟随系统”、磨砂玻璃与液态玻璃会随不透明度变化。 */
 internal fun widgetAppearanceSupportsOpacity(appearancePreset: Int): Boolean =
-    appearancePreset == APPEARANCE_SYSTEM || appearancePreset == APPEARANCE_TRANSLUCENT
+    appearancePreset == APPEARANCE_SYSTEM ||
+        appearancePreset == APPEARANCE_TRANSLUCENT ||
+        appearancePreset == APPEARANCE_LIQUID_GLASS
 
 @Composable
-internal fun WidgetOpacityControl(value: Int, enabled: Boolean = true, onValueChange: (Int) -> Unit) {
+internal fun WidgetOpacityControl(
+    value: Int,
+    enabled: Boolean = true,
+    startLabel: String = stringResource(R.string.widget_config_opacity_transparent),
+    endLabel: String = stringResource(R.string.widget_config_opacity_opaque),
+    onValueChange: (Int) -> Unit
+) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     val label = stringResource(R.string.widget_config_opacity)
     val percent = stringResource(R.string.widget_config_percent, draft.roundToInt())
@@ -503,8 +526,8 @@ internal fun WidgetOpacityControl(value: Int, enabled: Boolean = true, onValueCh
         }
     )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(R.string.widget_config_opacity_transparent), style = MaterialTheme.typography.bodySmall)
-        Text(stringResource(R.string.widget_config_opacity_opaque), style = MaterialTheme.typography.bodySmall)
+        Text(startLabel, style = MaterialTheme.typography.bodySmall)
+        Text(endLabel, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -701,6 +724,7 @@ private fun WidgetOptionGroup(
                 label = label,
                 selected = selected == value,
                 swatch = if (showSwatches) appearanceSwatch(value) else null,
+                isLiquidGlassSwatch = showSwatches && value == APPEARANCE_LIQUID_GLASS,
                 enabled = enabled,
                 onClick = { onSelected(value) }
             )
@@ -767,7 +791,8 @@ private fun WidgetConfigPreview(
                             appWidgetId = null,
                             sizeBucket = sizeBucket,
                             configOverride = clean,
-                            previewWidthDp = previewWidth.value.roundToInt()
+                            previewWidthDp = previewWidth.value.roundToInt(),
+                            previewHeightDp = previewHeight.value.roundToInt()
                         )
                     }
                 }
@@ -779,39 +804,41 @@ private fun WidgetConfigPreview(
             }
         }
         val content = snapshot
-        if (content == null) {
-            Box(
-                modifier = Modifier.width(previewWidth).height(previewHeight),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(
-                        if (loadFailed) R.string.widget_preview_load_failed else R.string.widget_preview_loading
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (loadFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = if (loadFailed) Modifier.clickable(role = Role.Button) { loadAttempt += 1 } else Modifier
+        WidgetPreviewBackdropStage(config = clean) {
+            if (content == null) {
+                Box(
+                    modifier = Modifier.width(previewWidth).height(previewHeight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (loadFailed) R.string.widget_preview_load_failed else R.string.widget_preview_loading
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (loadFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = if (loadFailed) Modifier.clickable(role = Role.Button) { loadAttempt += 1 } else Modifier
+                    )
+                }
+            } else {
+                AndroidView(
+                    modifier = Modifier.width(previewWidth).height(previewHeight),
+                    factory = { FrameLayout(it) },
+                    update = { host ->
+                        if (host.tag != content) {
+                            host.tag = content
+                            host.removeAllViews()
+                            val root = buildWidgetPreviewView(host, content)
+                            host.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                        }
+                    }
                 )
             }
-        } else {
-            AndroidView(
-                modifier = Modifier.width(previewWidth).height(previewHeight),
-                factory = { FrameLayout(it) },
-                update = { host ->
-                    if (host.tag != content) {
-                        host.tag = content
-                        host.removeAllViews()
-                        val root = buildWidgetPreviewView(host, content)
-                        host.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    }
-                }
-            )
         }
     }
 }
 
 // ponytail: Launcher cell sizes vary; use nominal dimensions until a specific host size is available.
-internal fun widgetPreviewDimensionDp(cells: Int): Int = 40 + 70 * cells.coerceIn(1, 4)
+internal fun widgetPreviewDimensionDp(cells: Int): Int = WidgetSizeBucket.nominalDimensionDp(cells)
 
 internal fun resolveWidgetPreviewSizeBucket(widthDp: Int, heightDp: Int): Int =
     WidgetSizeBucket.resolve(widthDp, widthDp, heightDp, heightDp)
@@ -821,7 +848,7 @@ internal fun buildWidgetPreviewView(host: ViewGroup, snapshot: WidgetContentSnap
     val style = snapshot.renderStyle
     val textStyle = snapshot.textStyle
     val root = RemoteViews(context.packageName, style.rootLayoutResId).apply {
-        setWidgetBackground(style)
+        setWidgetBackground(context, style, snapshot.widthDp, snapshot.heightDp)
         setWidgetTextColors(context, style, secondaryIds = intArrayOf(R.id.widget_empty))
         setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, textStyle.emptyTextSp)
         setTextViewText(R.id.widget_empty, context.getString(R.string.home_empty_title))
@@ -845,10 +872,88 @@ internal fun buildWidgetPreviewView(host: ViewGroup, snapshot: WidgetContentSnap
 }
 
 @Composable
+internal fun WidgetPreviewBackdropStage(
+    config: WidgetConfig,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val clean = config.sanitize()
+    val needsBackdrop = clean.appearancePreset == APPEARANCE_LIQUID_GLASS ||
+        clean.appearancePreset == APPEARANCE_TRANSLUCENT ||
+        clean.appearancePreset == APPEARANCE_TRANSPARENT ||
+        (clean.appearancePreset == APPEARANCE_SYSTEM && clean.backgroundOpacityPercent < 100)
+    if (!needsBackdrop) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center, content = content)
+        return
+    }
+    val systemDark = isSystemInDarkTheme()
+    val useDarkBackdrop = when (clean.contrastMode) {
+        CONTRAST_LIGHT_TEXT -> true
+        CONTRAST_DARK_TEXT -> false
+        else -> systemDark
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .drawBehind {
+                if (useDarkBackdrop) {
+                    drawRect(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF141E30), Color(0xFF213148), Color(0xFF182231)),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x52C9845B), Color.Transparent),
+                            center = Offset(size.width * 0.18f, size.height * 0.22f),
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x475A8F9B), Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.78f),
+                            radius = size.maxDimension * 0.78f
+                        )
+                    )
+                } else {
+                    drawRect(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFFD5E1EC), Color(0xFFE7E2DA), Color(0xFFC5D5E4)),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x66F5D2BA), Color.Transparent),
+                            center = Offset(size.width * 0.22f, size.height * 0.25f),
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x5789B5B0), Color.Transparent),
+                            center = Offset(size.width * 0.82f, size.height * 0.80f),
+                            radius = size.maxDimension * 0.78f
+                        )
+                    )
+                }
+            }
+            .padding(16.dp),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
+@Composable
 private fun WidgetOptionPill(
     label: String,
     selected: Boolean,
     swatch: Color?,
+    isLiquidGlassSwatch: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
@@ -876,12 +981,36 @@ private fun WidgetOptionPill(
         verticalAlignment = Alignment.CenterVertically
     ) {
         swatch?.let {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .background(it, RoundedCornerShape(2.dp))
-                    .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
-            )
+            if (isLiquidGlassSwatch) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xD9FFFFFF), Color(0x88A5C2DA)),
+                                start = Offset.Zero,
+                                end = Offset(24f, 24f)
+                            ),
+                            RoundedCornerShape(3.dp)
+                        )
+                        .border(
+                            0.8.dp,
+                            Brush.linearGradient(
+                                colors = listOf(Color.White, Color(0x55758BA3)),
+                                start = Offset.Zero,
+                                end = Offset(24f, 24f)
+                            ),
+                            RoundedCornerShape(3.dp)
+                        )
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(it, RoundedCornerShape(2.dp))
+                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
+                )
+            }
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(
@@ -898,6 +1027,7 @@ private fun appearanceSwatch(value: Int): Color? {
     return when (value) {
         APPEARANCE_SOLID -> SongPalette.Paper
         APPEARANCE_TRANSLUCENT -> SongPalette.Ink.copy(alpha = 0.42f)
+        APPEARANCE_LIQUID_GLASS -> Color(0xFFEAF3FA)
         APPEARANCE_TRANSPARENT -> Color.Transparent
         APPEARANCE_CELADON -> SongPalette.CeladonWash
         APPEARANCE_SEAL -> SongPalette.Seal

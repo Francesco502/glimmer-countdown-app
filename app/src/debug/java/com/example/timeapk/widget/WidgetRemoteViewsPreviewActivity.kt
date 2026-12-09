@@ -19,7 +19,11 @@ class WidgetRemoteViewsPreviewActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(246, 243, 236))
+            val darkBackdrop = intent.getBooleanExtra(
+                EXTRA_DARK_BACKDROP,
+                intent.getIntExtra(EXTRA_APPEARANCE, APPEARANCE_CELADON) == APPEARANCE_LIQUID_GLASS
+            )
+            setBackgroundColor(if (darkBackdrop) Color.rgb(22, 34, 52) else Color.rgb(246, 243, 236))
             clipToPadding = false
         }
         setContentView(root)
@@ -32,6 +36,8 @@ class WidgetRemoteViewsPreviewActivity : Activity() {
             fontScale = intent.getFloatExtra(EXTRA_FONT_SCALE, 1.0f)
         ).sanitize()
         val sizeBucket = intent.getIntExtra(EXTRA_SIZE_BUCKET, WidgetSizeBucket.STANDARD_SQUARE)
+        val previewWidthDp = resolvePreviewWidthDp(sizeBucket)
+        val previewHeightDp = resolvePreviewHeightDp(sizeBucket)
         val themeSnapshot = WidgetThemeResolver.resolve(this)
         val renderStyle = WidgetRenderPolicy.resolve(config, themeSnapshot)
         val textStyle = WidgetStylePolicy.resolve(sizeBucket, config.fontScale, config.densityMode)
@@ -41,7 +47,9 @@ class WidgetRemoteViewsPreviewActivity : Activity() {
             sizeBucket = sizeBucket,
             config = config,
             themeSnapshot = themeSnapshot,
-            attachRemoteAdapter = false
+            attachRemoteAdapter = false,
+            widthDp = previewWidthDp,
+            heightDp = previewHeightDp
         ).apply(this, root)
         if (intent.getBooleanExtra(EXTRA_SAMPLE_ITEMS, false)) {
             widgetView.findViewById<ListView>(R.id.widget_list)?.apply {
@@ -93,6 +101,7 @@ class WidgetRemoteViewsPreviewActivity : Activity() {
         const val EXTRA_FONT_SCALE = "fontScale"
         const val EXTRA_SIZE_BUCKET = "sizeBucket"
         const val EXTRA_SAMPLE_ITEMS = "sampleItems"
+        const val EXTRA_DARK_BACKDROP = "darkBackdrop"
     }
 }
 

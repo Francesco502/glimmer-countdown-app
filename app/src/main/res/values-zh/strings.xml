@@ -410,12 +410,15 @@
     <string name="widget_config_appearance_system">跟随系统</string>
     <string name="widget_config_appearance_solid">宣纸</string>
     <string name="widget_config_appearance_translucent">磨砂玻璃</string>
+    <string name="widget_config_appearance_liquid_glass">液态玻璃</string>
     <string name="widget_config_appearance_transparent">全透明</string>
     <string name="widget_config_appearance_celadon">青瓷</string>
     <string name="widget_config_appearance_seal">朱印</string>
     <string name="widget_config_opacity">背景不透明度</string>
     <string name="widget_config_opacity_transparent" formatted="false">0%（全透明）</string>
     <string name="widget_config_opacity_opaque" formatted="false">100%（不透明）</string>
+    <string name="widget_config_opacity_glass_clear" formatted="false">0%（清透）</string>
+    <string name="widget_config_opacity_glass_dense" formatted="false">100%（浓厚）</string>
     <string name="widget_config_percent">%1$d%%</string>
     <string name="widget_config_content_scope">显示内容</string>
     <string name="widget_config_content_all">全部事件</string>

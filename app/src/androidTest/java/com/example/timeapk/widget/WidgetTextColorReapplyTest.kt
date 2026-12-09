@@ -48,7 +48,8 @@ class WidgetTextColorReapplyTest {
                 val configs = listOf(APPEARANCE_SYSTEM, APPEARANCE_SOLID, APPEARANCE_CELADON, APPEARANCE_TRANSPARENT)
                     .map { WidgetConfig.default().copy(appearancePreset = it, backgroundOpacityPercent = 100) } +
                     listOf(25, 50, 75).map { WidgetConfig.default().copy(backgroundOpacityPercent = it) } +
-                    WidgetConfig.default().copy(appearancePreset = APPEARANCE_TRANSLUCENT)
+                    WidgetConfig.default().copy(appearancePreset = APPEARANCE_TRANSLUCENT) +
+                    WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, backgroundOpacityPercent = 50)
                 configs.forEach { config ->
                     val forced = config.copy(
                         contrastMode = if (isDark) CONTRAST_DARK_TEXT else CONTRAST_LIGHT_TEXT

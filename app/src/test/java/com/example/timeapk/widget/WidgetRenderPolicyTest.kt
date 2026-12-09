@@ -461,4 +461,99 @@ class WidgetRenderPolicyTest {
         assertTrue(key.contains("scope=$CONTENT_PINNED"))
         assertTrue(key.contains("theme=dark-fallback"))
     }
+
+    @Test
+    fun resolve_liquidGlassUsesSheerBodySeparateSpecAndContrastCoupledSurfaces() {
+        val autoDay = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, backgroundOpacityPercent = 50),
+            WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
+        )
+        val autoNight = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, backgroundOpacityPercent = 50),
+            WidgetThemeSnapshot(isDark = true, usesSystemPalette = true)
+        )
+        val lightTextInDay = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(
+                appearancePreset = APPEARANCE_LIQUID_GLASS,
+                backgroundOpacityPercent = 50,
+                contrastMode = CONTRAST_LIGHT_TEXT
+            ),
+            WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
+        )
+        val darkTextInNight = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(
+                appearancePreset = APPEARANCE_LIQUID_GLASS,
+                backgroundOpacityPercent = 50,
+                contrastMode = CONTRAST_DARK_TEXT
+            ),
+            WidgetThemeSnapshot(isDark = true, usesSystemPalette = true)
+        )
+
+        assertFalse(autoDay.useThemeTextColors)
+        assertEquals(R.layout.widget_countdown_transparent, autoDay.rootLayoutResId)
+        assertEquals(R.drawable.widget_background_liquid_glass_body, autoDay.backgroundResId)
+        assertEquals(R.drawable.widget_background_liquid_glass_frame, autoDay.rootFrameResId)
+        assertEquals(WidgetLiquidGlassSpec(false, BORDER_AUTO, CORNER_SYSTEM), autoDay.liquidGlassSpec)
+        assertEquals(R.layout.widget_countdown_item_shadow_light, autoDay.itemLayoutResId)
+
+        assertEquals(WidgetLiquidGlassSpec(true, BORDER_AUTO, CORNER_SYSTEM), autoNight.liquidGlassSpec)
+        assertEquals(R.layout.widget_countdown_item_shadow_dark, autoNight.itemLayoutResId)
+
+        assertEquals(R.drawable.widget_background_liquid_glass_body_dark, lightTextInDay.backgroundResId)
+        assertEquals(R.drawable.widget_background_liquid_glass_frame_dark, lightTextInDay.rootFrameResId)
+        assertEquals(WidgetLiquidGlassSpec(true, BORDER_AUTO, CORNER_SYSTEM), lightTextInDay.liquidGlassSpec)
+        assertEquals(0xFFF5F6F8.toInt(), lightTextInDay.primaryTextColor)
+        assertEquals(R.layout.widget_countdown_item_shadow_dark, lightTextInDay.itemLayoutResId)
+
+        assertEquals(R.drawable.widget_background_liquid_glass_body_light, darkTextInNight.backgroundResId)
+        assertEquals(R.drawable.widget_background_liquid_glass_frame_light, darkTextInNight.rootFrameResId)
+        assertEquals(WidgetLiquidGlassSpec(false, BORDER_AUTO, CORNER_SYSTEM), darkTextInNight.liquidGlassSpec)
+        assertEquals(0xFF1D2024.toInt(), darkTextInNight.primaryTextColor)
+        assertEquals(R.layout.widget_countdown_item_shadow_light, darkTextInNight.itemLayoutResId)
+    }
+
+    @Test
+    fun resolve_liquidGlassOpacityStepsAreStrictlyMonotonicAndZeroKeepsRimSpec() {
+        val theme = WidgetThemeSnapshot(isDark = true, usesSystemPalette = true)
+        val styles = (0..100).map { opacity ->
+            WidgetRenderPolicy.resolve(
+                WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, backgroundOpacityPercent = opacity),
+                theme
+            )
+        }
+
+        assertEquals(R.drawable.widget_background_transparent, styles.first().backgroundResId)
+        assertEquals(0, styles.first().backgroundAlpha)
+        assertEquals(WidgetLiquidGlassSpec(true, BORDER_AUTO, CORNER_SYSTEM), styles.first().liquidGlassSpec)
+        assertEquals(112, styles.last().backgroundAlpha)
+        assertEquals(101, styles.map { it.backgroundAlpha }.distinct().size)
+        assertEquals(101, styles.map { it.cacheKey }.distinct().size)
+        for (i in 1..100) {
+            assertTrue(styles[i].backgroundAlpha > styles[i - 1].backgroundAlpha)
+        }
+    }
+
+    @Test
+    fun resolve_liquidGlassRespectsBordersAndCornersForListAndSingleEvent() {
+        val theme = WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
+        val borderOff = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, borderMode = BORDER_OFF),
+            theme
+        )
+        val borderOn = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, borderMode = BORDER_ON),
+            theme
+        )
+        assertEquals(R.drawable.widget_background_transparent, borderOff.rootFrameResId)
+        assertEquals(BORDER_OFF, borderOff.liquidGlassSpec?.borderMode)
+        assertEquals(BORDER_ON, borderOn.liquidGlassSpec?.borderMode)
+        assertNotEquals(borderOff.cacheKey, borderOn.cacheKey)
+
+        assertEquals(
+            R.layout.widget_single_event_transparent_corner_large,
+            WidgetRenderPolicy.resolveSingleEventLayoutResId(
+                WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, cornerMode = CORNER_LARGE)
+            )
+        )
+    }
 }

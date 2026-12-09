@@ -3,6 +3,14 @@
 
     <include layout="@layout/widget_background_image" />
 
+    <ImageView
+        android:id="@+id/widget_glass_rim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"

@@ -12,6 +12,7 @@ const val APPEARANCE_TRANSLUCENT = 2
 const val APPEARANCE_TRANSPARENT = 3
 const val APPEARANCE_CELADON = 4
 const val APPEARANCE_SEAL = 5
+const val APPEARANCE_LIQUID_GLASS = 6
 
 const val BORDER_AUTO = 0
 const val BORDER_ON = 1
@@ -134,6 +135,7 @@ data class WidgetConfig(
                 APPEARANCE_TRANSPARENT,
                 APPEARANCE_CELADON,
                 APPEARANCE_SEAL,
+                APPEARANCE_LIQUID_GLASS,
                 fallback = APPEARANCE_SYSTEM
             ),
             backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),

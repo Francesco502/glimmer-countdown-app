@@ -117,6 +117,33 @@ class WidgetLayoutResourceTest {
         assertTrue(lightShadowLayout.contains("android:shadowColor=\"#CCFFFFFF\""))
     }
 
+    @Test
+    fun liquidGlassRimOverlayAndDrawables_arePresentAndValid() {
+        listOf("layout/widget_countdown_content.xml", "layout/widget_single_event_content.xml").forEach { relative ->
+            val xml = readLayoutText(relative)
+            assertTrue("$relative missing widget_glass_rim", xml.contains("android:id=\"@+id/widget_glass_rim\""))
+            val rimBlock = xml.substringAfter("android:id=\"@+id/widget_glass_rim\"").substringBefore("/>")
+            assertTrue("$relative rim must default to gone", rimBlock.contains("android:visibility=\"gone\""))
+        }
+
+        val parser = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        listOf(
+            "drawable/widget_background_liquid_glass_body.xml",
+            "drawable-night/widget_background_liquid_glass_body.xml",
+            "drawable/widget_background_liquid_glass_body_light.xml",
+            "drawable/widget_background_liquid_glass_body_dark.xml",
+            "drawable/widget_background_liquid_glass_frame.xml",
+            "drawable-night/widget_background_liquid_glass_frame.xml",
+            "drawable/widget_background_liquid_glass_frame_light.xml",
+            "drawable/widget_background_liquid_glass_frame_dark.xml"
+        ).forEach { relative ->
+            val text = readLayoutText(relative)
+            assertTrue("$relative must use widgetBackgroundRadius", text.contains("?attr/widgetBackgroundRadius"))
+            val doc = parser.parse(text.byteInputStream())
+            assertEquals("shape", doc.documentElement.tagName)
+        }
+    }
+
     private fun readLayoutText(relative: String): String {
         val direct = File("src/main/res/$relative")
         if (direct.exists()) {

@@ -100,6 +100,20 @@ class WidgetConfigModelsTest {
     }
 
     @Test
+    fun sanitize_andJsonRoundTrip_preserveLiquidGlassPresetAndDistinctCacheKey() {
+        val liquidGlass = WidgetConfig.default()
+            .copy(appearancePreset = APPEARANCE_LIQUID_GLASS, backgroundOpacityPercent = 50)
+            .sanitize()
+
+        assertEquals(APPEARANCE_LIQUID_GLASS, liquidGlass.appearancePreset)
+        assertEquals(liquidGlass, WidgetConfig.fromJson(liquidGlass.toJson()))
+        assertNotEquals(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_TRANSLUCENT, backgroundOpacityPercent = 50).cacheKey,
+            liquidGlass.cacheKey
+        )
+    }
+
+    @Test
     fun jsonRoundTrip_preservesSupportedFields() {
         val original = WidgetConfig.fromJson(
             """

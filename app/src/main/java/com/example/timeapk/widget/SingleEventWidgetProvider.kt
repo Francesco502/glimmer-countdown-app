@@ -72,11 +72,16 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                 val target = SingleEventWidgetPolicy.resolveTarget(states, instance.selection, today, pinned)
                 val text = target?.let { SingleEventWidgetPolicy.buildText(localizedContext, it, dateFormatMode) }
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110).coerceAtLeast(1)
-                val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).coerceAtLeast(1)
+                val effectiveConfig = instance.appearance ?: config
+                val (widthDp, heightDp) = WidgetSizeBucket.resolveRenderSizeDp(
+                    context = context,
+                    options = options,
+                    fallbackWidthDp = WidgetSizeBucket.nominalDimensionDp(effectiveConfig.widthCells),
+                    fallbackHeightDp = WidgetSizeBucket.nominalDimensionDp(effectiveConfig.heightCells)
+                )
                 appWidgetManager.updateAppWidget(
                     appWidgetId,
-                    buildViews(localizedContext, appWidgetId, text, instance.appearance ?: config, theme, widthDp, heightDp)
+                    buildViews(localizedContext, appWidgetId, text, effectiveConfig, theme, widthDp, heightDp)
                 )
             }
         }
@@ -96,7 +101,7 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val style = WidgetRenderPolicy.resolve(config, theme)
             val layout = WidgetRenderPolicy.resolveSingleEventLayoutResId(config)
             return RemoteViews(context.packageName, layout).apply {
-                setWidgetBackground(style)
+                setWidgetBackground(context, style, safeWidthDp, safeHeightDp)
                 setWidgetTextColors(
                     context, style,
                     primaryIds = intArrayOf(R.id.single_unit, R.id.single_title),

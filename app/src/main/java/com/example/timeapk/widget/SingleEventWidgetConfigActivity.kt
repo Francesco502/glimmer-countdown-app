@@ -83,6 +83,7 @@ import com.example.timeapk.ui.common.categoryLabel
 import com.example.timeapk.ui.home.toEventUiState
 import com.example.timeapk.ui.settings.SettingsSwitchRow
 import com.example.timeapk.ui.settings.WidgetAppearanceOptions
+import com.example.timeapk.ui.settings.WidgetPreviewBackdropStage
 import com.example.timeapk.ui.theme.TimeAPKTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -318,8 +319,15 @@ private fun SingleEventWidgetConfigRoute(
     val dateFormatMode by app.userPrefs.dateFormatModeFlow.collectAsStateWithLifecycle(0)
     val configuration = LocalConfiguration.current
     val options = remember(appWidgetId, configuration) { AppWidgetManager.getInstance(app).getAppWidgetOptions(appWidgetId) }
-    val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110).coerceAtLeast(1)
-    val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).coerceAtLeast(1)
+    val widgetAppearance = model.appearance ?: defaultConfig
+    val (widthDp, heightDp) = remember(options, widgetAppearance, configuration) {
+        WidgetSizeBucket.resolveRenderSizeDp(
+            context = context,
+            options = options,
+            fallbackWidthDp = WidgetSizeBucket.nominalDimensionDp(widgetAppearance.widthCells),
+            fallbackHeightDp = WidgetSizeBucket.nominalDimensionDp(widgetAppearance.heightCells)
+        )
+    }
     val today = LocalDate.now()
     val states = remember(model.events, today, milestones, smartMilestones) {
         model.events.map { it.toEventUiState(milestones, smartMilestones) }
@@ -329,7 +337,6 @@ private fun SingleEventWidgetConfigRoute(
     val previewTarget = remember(states, model.selection, today, pinned) {
         SingleEventWidgetPolicy.resolveTarget(states, model.selection, today, pinned)
     }
-    val widgetAppearance = model.appearance ?: defaultConfig
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf("") }
     val query = search.trim()
@@ -543,26 +550,28 @@ private fun SingleEventWidgetPreview(
         contentAlignment = Alignment.Center
     ) {
         val factor = minOf(1f, maxWidth.value / widthDp, 320f / heightDp)
-        AndroidView(
-            modifier = Modifier.width((widthDp * factor).dp).height((heightDp * factor).dp),
-            factory = { FrameLayout(it) },
-            update = { host ->
-                if (host.tag !== views) {
-                    host.tag = views
-                    host.removeAllViews()
-                    val preview = views.apply(host.context, host)
-                    preview.findViewById<android.view.View>(R.id.widget_root)?.isClickable = false
-                    val size = with(density) {
-                        FrameLayout.LayoutParams(widthDp.dp.roundToPx(), heightDp.dp.roundToPx(), Gravity.CENTER)
+        WidgetPreviewBackdropStage(config = config) {
+            AndroidView(
+                modifier = Modifier.width((widthDp * factor).dp).height((heightDp * factor).dp),
+                factory = { FrameLayout(it) },
+                update = { host ->
+                    if (host.tag !== views) {
+                        host.tag = views
+                        host.removeAllViews()
+                        val preview = views.apply(host.context, host)
+                        preview.findViewById<android.view.View>(R.id.widget_root)?.isClickable = false
+                        val size = with(density) {
+                            FrameLayout.LayoutParams(widthDp.dp.roundToPx(), heightDp.dp.roundToPx(), Gravity.CENTER)
+                        }
+                        host.addView(preview, size)
                     }
-                    host.addView(preview, size)
+                    host.getChildAt(0).apply {
+                        scaleX = factor
+                        scaleY = factor
+                    }
                 }
-                host.getChildAt(0).apply {
-                    scaleX = factor
-                    scaleY = factor
-                }
-            }
-        )
+            )
+        }
     }
 }
 @Composable

@@ -39,7 +39,8 @@ internal data class WidgetContentSnapshot(
         WidgetConfig.default(),
         WidgetThemeSnapshot(isDark = false, usesSystemPalette = false)
     ),
-    val widthDp: Int = 110
+    val widthDp: Int = 110,
+    val heightDp: Int = widthDp
 )
 
 internal object WidgetContentResolver {
@@ -52,7 +53,8 @@ internal object WidgetContentResolver {
         appWidgetId: Int?,
         sizeBucket: Int,
         configOverride: WidgetConfig? = null,
-        previewWidthDp: Int? = null
+        previewWidthDp: Int? = null,
+        previewHeightDp: Int? = null
     ): WidgetContentSnapshot {
         val app = context.applicationContext as? TimeApplication
             ?: return WidgetContentSnapshot(
@@ -109,7 +111,8 @@ internal object WidgetContentResolver {
             items = items,
             textStyle = textStyle,
             renderStyle = renderStyle,
-            widthDp = widthDp
+            widthDp = widthDp,
+            heightDp = previewHeightDp ?: widthDp
         )
     }
 

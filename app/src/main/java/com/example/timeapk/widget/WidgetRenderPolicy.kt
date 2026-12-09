@@ -12,7 +12,9 @@ internal data class WidgetRenderStyle(
     val useThemeTextColors: Boolean,
     val lightTextColors: WidgetTextColors,
     val darkTextColors: WidgetTextColors,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val rootFrameResId: Int = R.drawable.widget_background_transparent,
+    val liquidGlassSpec: WidgetLiquidGlassSpec? = null
 ) {
     private val textColors get() = if (isDark) darkTextColors else lightTextColors
     val primaryTextColor get() = textColors.primary
@@ -22,15 +24,17 @@ internal data class WidgetRenderStyle(
     val cacheKey: String
         get() = listOf(
             rootLayoutResId,
+            rootFrameResId,
             backgroundResId,
             backgroundAlpha,
             itemLayoutResId,
             if (useThemeTextColors) 1 else 0,
             primaryTextColor,
             secondaryTextColor,
-            accentTextColor
+            accentTextColor,
+            liquidGlassSpec?.cacheKey ?: "none"
         )
-            .joinToString("-") { it.toString(16) }
+            .joinToString("-") { it.toString() }
 }
 
 internal object WidgetRenderPolicy {
@@ -40,29 +44,50 @@ internal object WidgetRenderPolicy {
     private const val NativeGlassText = 0xFF202124.toInt()
     private const val NativeGlassSecondary = 0xCC202124.toInt()
     private const val NativeGlassAccent = 0xFFB45A4E.toInt()
+    private const val LiquidGlassDarkText = 0xFFF5F6F8.toInt()
+    private const val LiquidGlassDarkSecondary = 0xFFD8DDE6.toInt()
+    private const val LiquidGlassLightText = 0xFF1D2024.toInt()
     private const val PaperText = 0xFFFFFBF5.toInt()
     private const val PaperSecondary = 0xFFEEDFD2.toInt()
     private const val GoldAccent = 0xFFF6D9A6.toInt()
     private const val DarkText = 0xFFEDE8DD.toInt()
     private const val DarkSecondary = 0xFFC8BBAA.toInt()
+    private const val MAX_LIQUID_GLASS_BODY_ALPHA = 112
 
     fun resolve(config: WidgetConfig, theme: WidgetThemeSnapshot): WidgetRenderStyle {
         val clean = config.sanitize()
         val useLightText = resolveUseLightText(clean, theme)
+        val liquidGlass = isLiquidGlassSurface(clean)
         return WidgetRenderStyle(
             rootLayoutResId = resolveRootLayoutResId(clean),
             backgroundResId = resolveBackgroundResId(clean),
-            backgroundAlpha = if (isMilkyGlassSurface(clean)) {
-                (clean.backgroundOpacityPercent * 255 + 50) / 100
-            } else {
-                255
+            backgroundAlpha = when {
+                liquidGlass -> liquidGlassBodyAlpha(clean.backgroundOpacityPercent)
+                isMilkyGlassSurface(clean) -> (clean.backgroundOpacityPercent * 255 + 50) / 100
+                else -> 255
             },
             itemLayoutResId = resolveItemLayoutResId(clean, useLightText, theme.isDark),
             useThemeTextColors = resolveUseThemeTextColors(clean),
             lightTextColors = resolveTextColors(clean, resolveUseLightText(clean, theme.copy(isDark = false))),
             darkTextColors = resolveTextColors(clean, resolveUseLightText(clean, theme.copy(isDark = true))),
-            isDark = theme.isDark
+            isDark = theme.isDark,
+            rootFrameResId = resolveRootFrameResId(clean),
+            liquidGlassSpec = if (liquidGlass) {
+                WidgetLiquidGlassSpec(
+                    isDarkSurface = useLightText,
+                    borderMode = clean.borderMode,
+                    cornerMode = clean.cornerMode
+                )
+            } else {
+                null
+            }
         )
+    }
+
+    internal fun liquidGlassBodyAlpha(opacityPercent: Int): Int {
+        val clamped = opacityPercent.coerceIn(0, 100)
+        if (clamped == 0) return 0
+        return ((clamped * MAX_LIQUID_GLASS_BODY_ALPHA + 50) / 100).coerceIn(1, MAX_LIQUID_GLASS_BODY_ALPHA)
     }
 
     private fun resolveUseThemeTextColors(config: WidgetConfig): Boolean {
@@ -116,13 +141,33 @@ internal object WidgetRenderPolicy {
 
     private fun isTransparentSurface(config: WidgetConfig): Boolean {
         return config.appearancePreset == APPEARANCE_TRANSPARENT ||
+            config.appearancePreset == APPEARANCE_LIQUID_GLASS ||
             ((config.appearancePreset == APPEARANCE_SYSTEM || config.appearancePreset == APPEARANCE_TRANSLUCENT) &&
                 config.backgroundOpacityPercent == 0)
+    }
+
+    private fun isLiquidGlassSurface(config: WidgetConfig): Boolean =
+        config.appearancePreset == APPEARANCE_LIQUID_GLASS
+
+    private fun resolveRootFrameResId(config: WidgetConfig): Int {
+        if (!isLiquidGlassSurface(config)) return R.drawable.widget_background_transparent
+        if (config.borderMode == BORDER_OFF) return R.drawable.widget_background_transparent
+        return when (config.contrastMode) {
+            CONTRAST_LIGHT_TEXT -> R.drawable.widget_background_liquid_glass_frame_dark
+            CONTRAST_DARK_TEXT -> R.drawable.widget_background_liquid_glass_frame_light
+            else -> R.drawable.widget_background_liquid_glass_frame
+        }
     }
 
     private fun resolveBackgroundResId(config: WidgetConfig): Int {
         val borderless = config.borderMode == BORDER_OFF
         return when (config.appearancePreset) {
+            APPEARANCE_LIQUID_GLASS -> when {
+                config.backgroundOpacityPercent == 0 -> R.drawable.widget_background_transparent
+                config.contrastMode == CONTRAST_LIGHT_TEXT -> R.drawable.widget_background_liquid_glass_body_dark
+                config.contrastMode == CONTRAST_DARK_TEXT -> R.drawable.widget_background_liquid_glass_body_light
+                else -> R.drawable.widget_background_liquid_glass_body
+            }
             APPEARANCE_SOLID -> if (borderless) {
                 R.drawable.widget_background_solid_borderless
             } else {
@@ -179,6 +224,16 @@ internal object WidgetRenderPolicy {
 
     private fun resolveTextColors(config: WidgetConfig, useLightText: Boolean): WidgetTextColors {
         return when {
+            config.appearancePreset == APPEARANCE_LIQUID_GLASS && useLightText -> WidgetTextColors(
+                primary = LiquidGlassDarkText,
+                secondary = LiquidGlassDarkSecondary,
+                accent = GoldAccent
+            )
+            config.appearancePreset == APPEARANCE_LIQUID_GLASS && !useLightText -> WidgetTextColors(
+                primary = LiquidGlassLightText,
+                secondary = NativeGlassSecondary,
+                accent = NativeGlassAccent
+            )
             config.appearancePreset == APPEARANCE_SEAL && useLightText -> WidgetTextColors(
                 primary = PaperText,
                 secondary = PaperSecondary,
@@ -212,6 +267,7 @@ internal object WidgetRenderPolicy {
     }
 
     private fun needsTextProtection(config: WidgetConfig, useLightText: Boolean, isDark: Boolean): Boolean {
+        if (isLiquidGlassSurface(config)) return true
         // Wallpaper shows through low-opacity glass; protect text in either theme.
         if (isMilkyGlassSurface(config)) {
             return config.backgroundOpacityPercent <= 50 || useLightText != isDark

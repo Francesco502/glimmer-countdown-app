@@ -73,9 +73,24 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             val instanceConfigs = repository.getInstanceConfigs()
             val themeSnapshot = WidgetThemeResolver.resolve(context)
             appWidgetIds.forEach { appWidgetId ->
-                val sizeBucket = resolveSizeBucket(appWidgetManager.getAppWidgetOptions(appWidgetId))
+                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                val sizeBucket = resolveSizeBucket(options)
                 val config = instanceConfigs[appWidgetId] ?: defaultConfig
-                val views = buildWidgetRemoteViews(context, appWidgetId, sizeBucket, config, themeSnapshot)
+                val (widthDp, heightDp) = WidgetSizeBucket.resolveRenderSizeDp(
+                    context = context,
+                    options = options,
+                    fallbackWidthDp = WidgetSizeBucket.nominalDimensionDp(config.widthCells),
+                    fallbackHeightDp = WidgetSizeBucket.nominalDimensionDp(config.heightCells)
+                )
+                val views = buildWidgetRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    sizeBucket = sizeBucket,
+                    config = config,
+                    themeSnapshot = themeSnapshot,
+                    widthDp = widthDp,
+                    heightDp = heightDp
+                )
                 appWidgetManager.updateAppWidget(appWidgetId, views)
                 notifyWidgetListChanged(appWidgetManager, appWidgetId)
             }
@@ -126,14 +141,16 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             sizeBucket: Int,
             config: WidgetConfig,
             themeSnapshot: WidgetThemeSnapshot,
-            attachRemoteAdapter: Boolean = true
+            attachRemoteAdapter: Boolean = true,
+            widthDp: Int = 220,
+            heightDp: Int = 220
         ): RemoteViews {
             val openAppPendingIntent = createOpenAppPendingIntent(context, appWidgetId)
             val renderStyle = WidgetRenderPolicy.resolve(config, themeSnapshot)
             val textStyle = WidgetStylePolicy.resolve(sizeBucket, config.fontScale, config.densityMode)
 
             return RemoteViews(context.packageName, renderStyle.rootLayoutResId).apply {
-                setWidgetBackground(renderStyle)
+                setWidgetBackground(context, renderStyle, widthDp, heightDp)
                 setWidgetTextColors(context, renderStyle, secondaryIds = intArrayOf(R.id.widget_empty))
                 setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, textStyle.emptyTextSp)
                 setTextViewText(R.id.widget_empty, widgetLanguageContext(context).getString(R.string.home_empty_title))
