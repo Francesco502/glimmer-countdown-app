@@ -1,6 +1,6 @@
 # GitHub 提交与发布流程（v4.3.6）
 
-4.3.6 / versionCode=36 处于候选开发阶段，基线为公开 4.3.5 / 35。以下流程对应本版，签名和测试证据见 [4.3.6 验证记录](releases/v4.3.6-development.md)。
+4.3.6 / versionCode=36 已于 2026-12-09 发布，基线为公开 4.3.5 / 35。以下流程对应本版，签名和测试证据见 [4.3.6 验证记录](releases/v4.3.6-development.md)。
 
 **唯一正式发布渠道：GitHub Release。** 唯一官方资产为 Direct APK `glimmer-countdown-4-3-6.apk`。Play flavor 仅保留用于兼容性与开发回归。
 
