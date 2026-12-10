@@ -149,6 +149,20 @@ class WidgetConfigRepository(private val context: Context) {
         }
     }
 
+    internal suspend fun resetAllSingleEventAppearancesToDefault() {
+        context.widgetConfigDataStore.edit { prefs ->
+            prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(emptyMap())
+            val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
+            if (selections.isNotEmpty()) {
+                val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+                val cleaned = legacyInstances.filterKeys { it !in selections }
+                if (cleaned.size != legacyInstances.size) {
+                    prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(cleaned)
+                }
+            }
+        }
+    }
+
     suspend fun setSingleEventSelection(appWidgetId: Int, eventId: Int) {
         context.widgetConfigDataStore.edit { prefs ->
             val current = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])

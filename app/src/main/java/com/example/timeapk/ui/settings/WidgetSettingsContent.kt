@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -66,10 +67,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.timeapk.ui.components.SongConfirmDialog
 import com.example.timeapk.ui.theme.SongModeTabRow
@@ -152,8 +155,11 @@ fun WidgetSettingsContent(
     var singleEventConfigurations by remember { mutableStateOf<Map<Int, SingleEventWidgetConfiguration>>(emptyMap()) }
     var resumeTick by remember { mutableIntStateOf(0) }
     var confirmApplyToAll by remember { mutableStateOf(false) }
+    var confirmResetSingleAppearances by remember { mutableStateOf(false) }
     var pendingResetWidgetId by remember { mutableStateOf<Int?>(null) }
     var pendingResetSingleWidgetId by remember { mutableStateOf<Int?>(null) }
+    val hasExistingWidgets = appWidgetIds.isNotEmpty() || singleEventWidgetIds.isNotEmpty()
+    val customSingleAppearanceCount = singleEventConfigurations.values.count { it.appearance != null }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -203,9 +209,27 @@ fun WidgetSettingsContent(
                     widgetConfigRepository.setAllInstanceConfigs(
                         ids.associateWith { latestDefault }
                     )
+                    widgetConfigRepository.resetAllSingleEventAppearancesToDefault()
+                    singleEventConfigurations = widgetConfigRepository.getAllSingleEventConfigurations()
                 }
             },
             onDismiss = { confirmApplyToAll = false }
+        )
+    }
+    if (confirmResetSingleAppearances) {
+        SongConfirmDialog(
+            title = stringResource(R.string.widget_config_reset_single_appearances),
+            message = stringResource(R.string.widget_config_reset_single_appearances_confirm),
+            confirmText = stringResource(R.string.action_apply),
+            dismissText = stringResource(R.string.delete_confirm_cancel),
+            onConfirm = {
+                confirmResetSingleAppearances = false
+                launchWidgetSettingsUpdate {
+                    widgetConfigRepository.resetAllSingleEventAppearancesToDefault()
+                    singleEventConfigurations = widgetConfigRepository.getAllSingleEventConfigurations()
+                }
+            },
+            onDismiss = { confirmResetSingleAppearances = false }
         )
     }
     pendingResetWidgetId?.let { resetId ->
@@ -246,54 +270,70 @@ fun WidgetSettingsContent(
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
-        SettingsExpandableSection(
-            title = stringResource(R.string.widget_config_defaults_title),
-            summary = widgetConfigSummary(defaultWidgetConfig)
-        ) {
-            WidgetConfigEditor(
-                config = defaultWidgetConfig,
-                onConfigChange = { next ->
-                    launchWidgetSettingsUpdate {
-                        widgetConfigRepository.setDefaultConfig(next)
+        val defaultSection: @Composable (Boolean) -> Unit = { expandedByDefault ->
+            SettingsExpandableSection(
+                title = stringResource(R.string.widget_config_defaults_title),
+                summary = widgetConfigSummary(defaultWidgetConfig),
+                initiallyExpanded = expandedByDefault
+            ) {
+                WidgetConfigEditor(
+                    config = defaultWidgetConfig,
+                    onConfigChange = { next ->
+                        launchWidgetSettingsUpdate {
+                            widgetConfigRepository.setDefaultConfig(next)
+                        }
+                    },
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                if (appWidgetIds.isNotEmpty() || customSingleAppearanceCount > 0) {
+                    TextButton(
+                        onClick = { confirmApplyToAll = true },
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Text(stringResource(R.string.widget_config_apply_to_all))
                     }
-                },
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            if (appWidgetIds.isNotEmpty()) {
-                TextButton(
-                    onClick = { confirmApplyToAll = true },
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Text(stringResource(R.string.widget_config_apply_to_all))
                 }
             }
         }
 
-        SettingsExpandableSection(
-            title = stringResource(R.string.widget_config_existing_widgets),
-            summary = if (appWidgetIds.isEmpty() && singleEventWidgetIds.isEmpty()) {
-                stringResource(R.string.settings_widget_summary_none)
-            } else {
-                pluralStringResource(
-                    R.plurals.settings_widget_summary_count,
-                    appWidgetIds.size + singleEventWidgetIds.size,
-                    appWidgetIds.size + singleEventWidgetIds.size
+        val existingSection: @Composable (Boolean) -> Unit = { expandedByDefault ->
+            SettingsExpandableSection(
+                title = stringResource(R.string.widget_config_existing_widgets),
+                summary = if (appWidgetIds.isEmpty() && singleEventWidgetIds.isEmpty()) {
+                    stringResource(R.string.settings_widget_summary_none)
+                } else {
+                    pluralStringResource(
+                        R.plurals.settings_widget_summary_count,
+                        appWidgetIds.size + singleEventWidgetIds.size,
+                        appWidgetIds.size + singleEventWidgetIds.size
+                    )
+                },
+                initiallyExpanded = expandedByDefault
+            ) {
+                WidgetInstanceManager(
+                    appWidgetIds = appWidgetIds,
+                    instanceConfigs = widgetInstanceConfigs,
+                    defaultConfig = defaultWidgetConfig,
+                    onEditWidget = ::openWidgetConfig,
+                    onResetWidget = { appWidgetId -> pendingResetWidgetId = appWidgetId },
+                    singleEventWidgetIds = singleEventWidgetIds,
+                    singleEventConfigurations = singleEventConfigurations,
+                    activeEventTitles = activeEventTitles,
+                    onEditSingleEventWidget = ::openSingleEventWidgetConfig,
+                    onResetSingleEventWidget = { appWidgetId -> pendingResetSingleWidgetId = appWidgetId },
+                    customSingleAppearanceCount = customSingleAppearanceCount,
+                    onResetAllSingleEventAppearances = { confirmResetSingleAppearances = true },
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
-        ) {
-            WidgetInstanceManager(
-                appWidgetIds = appWidgetIds,
-                instanceConfigs = widgetInstanceConfigs,
-                defaultConfig = defaultWidgetConfig,
-                onEditWidget = ::openWidgetConfig,
-                onResetWidget = { appWidgetId -> pendingResetWidgetId = appWidgetId },
-                singleEventWidgetIds = singleEventWidgetIds,
-                singleEventConfigurations = singleEventConfigurations,
-                activeEventTitles = activeEventTitles,
-                onEditSingleEventWidget = ::openSingleEventWidgetConfig,
-                onResetSingleEventWidget = { appWidgetId -> pendingResetSingleWidgetId = appWidgetId },
-                modifier = Modifier.padding(top = 4.dp)
-            )
+        }
+
+        if (hasExistingWidgets) {
+            existingSection(true)
+            defaultSection(false)
+        } else {
+            defaultSection(true)
+            existingSection(false)
         }
     }
 }
@@ -302,15 +342,42 @@ fun WidgetSettingsContent(
 fun WidgetConfigEditor(
     config: WidgetConfig,
     onConfigChange: (WidgetConfig) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPreview: Boolean = true
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var backdropMode by rememberSaveable { mutableStateOf(WidgetPreviewBackdropMode.AUTO) }
     Column(modifier = modifier.fillMaxWidth()) {
-        WidgetSettingsLayerHeader(title = stringResource(R.string.widget_config_layer_preview))
-        WidgetConfigPreview(
-            config = config,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
+        if (showPreview) {
+            WidgetSettingsLayerHeader(title = stringResource(R.string.widget_config_layer_preview))
+            WidgetConfigPreview(
+                config = config,
+                backdropMode = backdropMode,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            WidgetPreviewBackdropSelector(
+                selected = backdropMode,
+                includeLiveOption = false,
+                onSelected = { mode ->
+                    backdropMode = if (backdropMode == mode) WidgetPreviewBackdropMode.AUTO else mode
+                },
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            WidgetPreviewSizeStrip(
+                widthCells = config.widthCells,
+                heightCells = config.heightCells,
+                onSizeSelected = { w, h ->
+                    onConfigChange(config.copy(widthCells = w, heightCells = h).sanitize())
+                },
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Text(
+                text = stringResource(R.string.widget_config_preview_size_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+        }
         SongModeTabRow(
             options = listOf(
                 0 to stringResource(R.string.widget_config_layer_appearance),
@@ -375,28 +442,11 @@ fun WidgetConfigEditor(
                 checked = config.showLunarPrefix,
                 onCheckedChange = { onConfigChange(config.copy(showLunarPrefix = it).sanitize()) }
             )
-            // One choice for the preview's proportions; the real size is set on the home screen.
-            WidgetOptionGroup(
-                title = stringResource(R.string.widget_config_preview_size),
-                options = WidgetPreviewSizes.mapIndexed { index, (w, h) ->
-                    index to stringResource(R.string.widget_config_size_summary, w, h)
-                },
-                selected = WidgetPreviewSizes.indexOf(config.widthCells to config.heightCells),
-                onSelected = { index ->
-                    val (w, h) = WidgetPreviewSizes[index]
-                    onConfigChange(config.copy(widthCells = w, heightCells = h).sanitize())
-                }
-            )
-            Text(
-                text = stringResource(R.string.widget_config_preview_size_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
-            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WidgetAppearanceOptions(
     config: WidgetConfig,
@@ -404,22 +454,53 @@ internal fun WidgetAppearanceOptions(
     includeAdvanced: Boolean = true,
     enabled: Boolean = true
 ) {
-    WidgetOptionGroup(
-        title = stringResource(R.string.widget_config_appearance),
-        options = listOf(
+    Text(
+        text = stringResource(R.string.widget_config_appearance),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
+    )
+    val appearanceGroups = listOf(
+        R.string.widget_config_appearance_group_glass to listOf(
+            APPEARANCE_TRANSPARENT to stringResource(R.string.widget_config_appearance_transparent),
+            APPEARANCE_TRANSLUCENT to stringResource(R.string.widget_config_appearance_translucent),
+            APPEARANCE_LIQUID_GLASS to stringResource(R.string.widget_config_appearance_liquid_glass)
+        ),
+        R.string.widget_config_appearance_group_material to listOf(
             APPEARANCE_SYSTEM to stringResource(R.string.widget_config_appearance_system),
             APPEARANCE_SOLID to stringResource(R.string.widget_config_appearance_solid),
-            APPEARANCE_TRANSLUCENT to stringResource(R.string.widget_config_appearance_translucent),
-            APPEARANCE_LIQUID_GLASS to stringResource(R.string.widget_config_appearance_liquid_glass),
-            APPEARANCE_TRANSPARENT to stringResource(R.string.widget_config_appearance_transparent),
             APPEARANCE_CELADON to stringResource(R.string.widget_config_appearance_celadon),
             APPEARANCE_SEAL to stringResource(R.string.widget_config_appearance_seal)
-        ),
-        selected = config.appearancePreset,
-        onSelected = { onConfigChange(config.copy(appearancePreset = it).sanitize()) },
-        showSwatches = true,
-        enabled = enabled
+        )
     )
+    appearanceGroups.forEach { (groupTitleRes, groupOptions) ->
+        Text(
+            text = stringResource(groupTitleRes),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            groupOptions.forEach { (value, label) ->
+                WidgetOptionPill(
+                    label = label,
+                    selected = config.appearancePreset == value,
+                    swatch = appearanceSwatch(value),
+                    isLiquidGlassSwatch = value == APPEARANCE_LIQUID_GLASS,
+                    enabled = enabled,
+                    onClick = { onConfigChange(config.copy(appearancePreset = value).sanitize()) }
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
     if (widgetAppearanceSupportsOpacity(config.appearancePreset)) {
         val isLiquidGlass = config.appearancePreset == APPEARANCE_LIQUID_GLASS
         WidgetOpacityControl(
@@ -477,6 +558,14 @@ internal fun WidgetAppearanceOptions(
         enabled = enabled,
         onSelected = { onConfigChange(config.copy(contrastMode = it).sanitize()) }
     )
+    if (config.appearancePreset == APPEARANCE_LIQUID_GLASS) {
+        Text(
+            text = stringResource(R.string.widget_config_liquid_glass_contrast_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
     if (includeAdvanced) WidgetFontScaleControl(
         value = config.fontScale,
         enabled = enabled,
@@ -613,17 +702,32 @@ internal fun WidgetInstanceManager(
     singleEventConfigurations: Map<Int, SingleEventWidgetConfiguration> = emptyMap(),
     activeEventTitles: Map<Int, String> = emptyMap(),
     onEditSingleEventWidget: (Int) -> Unit = {},
-    onResetSingleEventWidget: (Int) -> Unit = {}
+    onResetSingleEventWidget: (Int) -> Unit = {},
+    customSingleAppearanceCount: Int = 0,
+    onResetAllSingleEventAppearances: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
+        if (customSingleAppearanceCount > 0) {
+            TextButton(
+                onClick = onResetAllSingleEventAppearances,
+                modifier = Modifier.padding(bottom = 4.dp)
+            ) {
+                Text(stringResource(R.string.widget_config_reset_single_appearances))
+            }
+        }
         singleEventWidgetIds.forEachIndexed { index, id ->
             val singleConfig = singleEventConfigurations[id]
             val targetTitle = when (val selection = singleConfig?.selection ?: SINGLE_EVENT_FOLLOW_NEAREST) {
                 SINGLE_EVENT_FOLLOW_NEAREST -> stringResource(R.string.single_widget_follow_nearest)
                 else -> activeEventTitles[selection] ?: stringResource(R.string.single_widget_follow_nearest)
             }
-            val appearanceNote = singleConfig?.appearance?.let {
-                "${stringResource(R.string.widget_config_percent, it.backgroundOpacityPercent)} / ${stringResource(contrastLabelRes(it.contrastMode))}"
+            val appearanceNote = singleConfig?.appearance?.let { cfg ->
+                listOfNotNull(
+                    stringResource(appearanceLabelRes(cfg.appearancePreset)),
+                    stringResource(R.string.widget_config_percent, cfg.backgroundOpacityPercent)
+                        .takeIf { widgetAppearanceSupportsOpacity(cfg.appearancePreset) },
+                    stringResource(contrastSummaryLabelRes(cfg.contrastMode))
+                ).joinToString(" · ")
             } ?: stringResource(R.string.single_widget_follow_appearance)
             Row(
                 modifier = Modifier
@@ -734,9 +838,11 @@ private fun WidgetOptionGroup(
 }
 
 @Composable
-private fun WidgetConfigPreview(
+internal fun WidgetConfigPreview(
     config: WidgetConfig,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backdropMode: WidgetPreviewBackdropMode = WidgetPreviewBackdropMode.AUTO,
+    maxPreviewHeight: Dp = 320.dp
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as TimeApplication
@@ -745,7 +851,6 @@ private fun WidgetConfigPreview(
     val previewAspectRatio = widgetPreviewDimensionDp(clean.widthCells).toFloat() /
         widgetPreviewDimensionDp(clean.heightCells)
     val desiredPreviewWidth = widgetPreviewDimensionDp(clean.widthCells).dp
-    val maxPreviewHeight = 320.dp
     val changes = remember(app) {
         val prefs = app.userPrefs
         combine(
@@ -804,7 +909,7 @@ private fun WidgetConfigPreview(
             }
         }
         val content = snapshot
-        WidgetPreviewBackdropStage(config = clean) {
+        WidgetPreviewBackdropStage(config = clean, backdropMode = backdropMode) {
             if (content == null) {
                 Box(
                     modifier = Modifier.width(previewWidth).height(previewHeight),
@@ -871,77 +976,193 @@ internal fun buildWidgetPreviewView(host: ViewGroup, snapshot: WidgetContentSnap
     return root
 }
 
+internal enum class WidgetPreviewBackdropMode {
+    AUTO,
+    LIVE_WALLPAPER,
+    LIGHT_SIMULATED,
+    DARK_SIMULATED
+}
+
+@Composable
+internal fun WidgetPreviewBackdropSelector(
+    selected: WidgetPreviewBackdropMode,
+    includeLiveOption: Boolean,
+    onSelected: (WidgetPreviewBackdropMode) -> Unit,
+    modifier: Modifier = Modifier,
+    translucentChrome: Boolean = false
+) {
+    val options = buildList {
+        if (includeLiveOption) add(WidgetPreviewBackdropMode.LIVE_WALLPAPER to stringResource(R.string.widget_preview_backdrop_live))
+        add(WidgetPreviewBackdropMode.LIGHT_SIMULATED to stringResource(R.string.widget_preview_backdrop_light))
+        add(WidgetPreviewBackdropMode.DARK_SIMULATED to stringResource(R.string.widget_preview_backdrop_dark))
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEach { (mode, label) ->
+            WidgetPreviewCompactChip(
+                label = label,
+                selected = selected == mode,
+                translucentChrome = translucentChrome,
+                onClick = { onSelected(mode) }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WidgetPreviewSizeStrip(
+    widthCells: Int,
+    heightCells: Int,
+    onSizeSelected: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+    translucentChrome: Boolean = false
+) {
+    val sizeStripLabel = stringResource(R.string.widget_config_preview_size)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = sizeStripLabel }
+            .selectableGroup()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WidgetPreviewSizes.forEach { (w, h) ->
+            WidgetPreviewCompactChip(
+                label = stringResource(R.string.widget_config_size_summary, w, h),
+                selected = widthCells == w && heightCells == h,
+                translucentChrome = translucentChrome,
+                onClick = { onSizeSelected(w, h) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WidgetPreviewCompactChip(
+    label: String,
+    selected: Boolean,
+    translucentChrome: Boolean,
+    onClick: () -> Unit
+) {
+    val backgroundColor = when {
+        translucentChrome && selected -> Color.White.copy(alpha = 0.88f)
+        translucentChrome -> Color.Black.copy(alpha = 0.36f)
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else -> Color.Transparent
+    }
+    val borderColor = when {
+        translucentChrome && selected -> Color.White
+        translucentChrome -> Color.White.copy(alpha = 0.36f)
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
+    }
+    val textColor = when {
+        translucentChrome && selected -> SongPalette.Ink
+        translucentChrome -> Color.White
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = textColor,
+        modifier = Modifier
+            .background(backgroundColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+internal fun DrawScope.drawSimulatedWallpaperBackdrop(dark: Boolean) {
+    if (dark) {
+        drawRect(
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF141E30), Color(0xFF213148), Color(0xFF182231)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Color(0x52C9845B), Color.Transparent),
+                center = Offset(size.width * 0.18f, size.height * 0.22f),
+                radius = size.maxDimension * 0.72f
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Color(0x475A8F9B), Color.Transparent),
+                center = Offset(size.width * 0.85f, size.height * 0.78f),
+                radius = size.maxDimension * 0.78f
+            )
+        )
+    } else {
+        drawRect(
+            Brush.linearGradient(
+                colors = listOf(Color(0xFFD5E1EC), Color(0xFFE7E2DA), Color(0xFFC5D5E4)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Color(0x66F5D2BA), Color.Transparent),
+                center = Offset(size.width * 0.22f, size.height * 0.25f),
+                radius = size.maxDimension * 0.72f
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Color(0x5789B5B0), Color.Transparent),
+                center = Offset(size.width * 0.82f, size.height * 0.80f),
+                radius = size.maxDimension * 0.78f
+            )
+        )
+    }
+}
+
 @Composable
 internal fun WidgetPreviewBackdropStage(
     config: WidgetConfig,
     modifier: Modifier = Modifier,
+    backdropMode: WidgetPreviewBackdropMode = WidgetPreviewBackdropMode.AUTO,
     content: @Composable BoxScope.() -> Unit
 ) {
     val clean = config.sanitize()
-    val needsBackdrop = clean.appearancePreset == APPEARANCE_LIQUID_GLASS ||
-        clean.appearancePreset == APPEARANCE_TRANSLUCENT ||
-        clean.appearancePreset == APPEARANCE_TRANSPARENT ||
-        (clean.appearancePreset == APPEARANCE_SYSTEM && clean.backgroundOpacityPercent < 100)
-    if (!needsBackdrop) {
+    val systemDark = isSystemInDarkTheme()
+    val (shouldDrawBackdrop, useDarkBackdrop) = when (backdropMode) {
+        WidgetPreviewBackdropMode.LIVE_WALLPAPER -> false to systemDark
+        WidgetPreviewBackdropMode.LIGHT_SIMULATED -> true to false
+        WidgetPreviewBackdropMode.DARK_SIMULATED -> true to true
+        WidgetPreviewBackdropMode.AUTO -> {
+            val needsBackdrop = clean.appearancePreset == APPEARANCE_LIQUID_GLASS ||
+                clean.appearancePreset == APPEARANCE_TRANSLUCENT ||
+                clean.appearancePreset == APPEARANCE_TRANSPARENT ||
+                (clean.appearancePreset == APPEARANCE_SYSTEM && clean.backgroundOpacityPercent < 100)
+            val dark = when (clean.contrastMode) {
+                CONTRAST_LIGHT_TEXT -> true
+                CONTRAST_DARK_TEXT -> false
+                else -> systemDark
+            }
+            needsBackdrop to dark
+        }
+    }
+    if (!shouldDrawBackdrop) {
         Box(modifier = modifier, contentAlignment = Alignment.Center, content = content)
         return
-    }
-    val systemDark = isSystemInDarkTheme()
-    val useDarkBackdrop = when (clean.contrastMode) {
-        CONTRAST_LIGHT_TEXT -> true
-        CONTRAST_DARK_TEXT -> false
-        else -> systemDark
     }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
-            .drawBehind {
-                if (useDarkBackdrop) {
-                    drawRect(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF141E30), Color(0xFF213148), Color(0xFF182231)),
-                            start = Offset.Zero,
-                            end = Offset(size.width, size.height)
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x52C9845B), Color.Transparent),
-                            center = Offset(size.width * 0.18f, size.height * 0.22f),
-                            radius = size.maxDimension * 0.72f
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x475A8F9B), Color.Transparent),
-                            center = Offset(size.width * 0.85f, size.height * 0.78f),
-                            radius = size.maxDimension * 0.78f
-                        )
-                    )
-                } else {
-                    drawRect(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFFD5E1EC), Color(0xFFE7E2DA), Color(0xFFC5D5E4)),
-                            start = Offset.Zero,
-                            end = Offset(size.width, size.height)
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x66F5D2BA), Color.Transparent),
-                            center = Offset(size.width * 0.22f, size.height * 0.25f),
-                            radius = size.maxDimension * 0.72f
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x5789B5B0), Color.Transparent),
-                            center = Offset(size.width * 0.82f, size.height * 0.80f),
-                            radius = size.maxDimension * 0.78f
-                        )
-                    )
-                }
-            }
+            .drawBehind { drawSimulatedWallpaperBackdrop(useDarkBackdrop) }
             .padding(16.dp),
         contentAlignment = Alignment.Center,
         content = content
@@ -1072,14 +1293,30 @@ internal fun WidgetSwitchRow(
 
 @Composable
 private fun widgetConfigSummary(config: WidgetConfig): String {
-    return listOf(
-        stringResource(R.string.widget_config_size_summary, config.widthCells, config.heightCells),
-        stringResource(R.string.widget_config_percent, config.backgroundOpacityPercent),
-        stringResource(contrastLabelRes(config.contrastMode)),
-        stringResource(densityLabelRes(config.densityMode)),
+    return listOfNotNull(
+        stringResource(appearanceLabelRes(config.appearancePreset)),
+        stringResource(R.string.widget_config_percent, config.backgroundOpacityPercent)
+            .takeIf { widgetAppearanceSupportsOpacity(config.appearancePreset) },
+        stringResource(contrastSummaryLabelRes(config.contrastMode)),
         stringResource(sortLabelRes(config.sortMode)),
-        stringResource(displayPolicyLabelRes(config.displayPolicy))
-    ).joinToString(" / ")
+        stringResource(densityLabelRes(config.densityMode))
+    ).joinToString(" · ")
+}
+
+private fun appearanceLabelRes(value: Int): Int = when (value) {
+    APPEARANCE_SOLID -> R.string.widget_config_appearance_solid
+    APPEARANCE_TRANSLUCENT -> R.string.widget_config_appearance_translucent
+    APPEARANCE_LIQUID_GLASS -> R.string.widget_config_appearance_liquid_glass
+    APPEARANCE_TRANSPARENT -> R.string.widget_config_appearance_transparent
+    APPEARANCE_CELADON -> R.string.widget_config_appearance_celadon
+    APPEARANCE_SEAL -> R.string.widget_config_appearance_seal
+    else -> R.string.widget_config_appearance_system
+}
+
+private fun contrastSummaryLabelRes(value: Int): Int = when (value) {
+    CONTRAST_LIGHT_TEXT -> R.string.widget_config_contrast_light
+    CONTRAST_DARK_TEXT -> R.string.widget_config_contrast_dark
+    else -> R.string.widget_config_contrast_auto_short
 }
 
 private fun densityLabelRes(value: Int): Int = when (value) {

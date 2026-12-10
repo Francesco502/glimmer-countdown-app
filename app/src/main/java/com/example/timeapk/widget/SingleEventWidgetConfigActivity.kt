@@ -10,9 +10,11 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
@@ -21,25 +23,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,8 +46,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -83,7 +83,10 @@ import com.example.timeapk.ui.common.categoryLabel
 import com.example.timeapk.ui.home.toEventUiState
 import com.example.timeapk.ui.settings.SettingsSwitchRow
 import com.example.timeapk.ui.settings.WidgetAppearanceOptions
+import com.example.timeapk.ui.settings.WidgetPreviewBackdropMode
+import com.example.timeapk.ui.settings.WidgetPreviewBackdropSelector
 import com.example.timeapk.ui.settings.WidgetPreviewBackdropStage
+import com.example.timeapk.ui.settings.drawSimulatedWallpaperBackdrop
 import com.example.timeapk.ui.theme.TimeAPKTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +113,7 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setResult(Activity.RESULT_CANCELED)
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
@@ -125,6 +129,7 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
             val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
             val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
             val dynamicColor by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+            var backdropMode by rememberSaveable { mutableStateOf(WidgetPreviewBackdropMode.LIVE_WALLPAPER) }
             TimeAPKTheme(
                 themeMode = themeMode,
                 darkTheme = isSystemInDarkTheme(),
@@ -134,10 +139,14 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
                 customBackgroundHex = customBackgroundHex,
                 customSurfaceHex = customSurfaceHex,
                 customPrimaryHex = customPrimaryHex,
-                customOnBackgroundHex = customOnBackgroundHex
+                customOnBackgroundHex = customOnBackgroundHex,
+                transparentStatusBar = true,
+                lightStatusBarIcons = backdropMode == WidgetPreviewBackdropMode.LIGHT_SIMULATED
             ) {
                 SingleEventWidgetConfigRoute(
                     appWidgetId = appWidgetId,
+                    backdropMode = backdropMode,
+                    onBackdropModeChange = { backdropMode = it },
                     onCancel = { finish() },
                     onSaved = {
                         setResult(
@@ -273,10 +282,11 @@ internal class SingleEventWidgetConfigViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SingleEventWidgetConfigRoute(
     appWidgetId: Int,
+    backdropMode: WidgetPreviewBackdropMode,
+    onBackdropModeChange: (WidgetPreviewBackdropMode) -> Unit,
     onCancel: () -> Unit,
     onSaved: () -> Unit
 ) {
@@ -357,165 +367,226 @@ private fun SingleEventWidgetConfigRoute(
         followNearestTitle.contains(query, ignoreCase = true) ||
         followNearestDesc.contains(query, ignoreCase = true)
     BackHandler(enabled = model.saving) { }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.single_widget_config_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onCancel, enabled = !model.saving) {
-                        SongLineIcon(
-                            kind = SongLineIconKind.Back,
-                            contentDescription = stringResource(R.string.nav_back),
-                            tint = MaterialTheme.colorScheme.onBackground
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                when (backdropMode) {
+                    WidgetPreviewBackdropMode.LIGHT_SIMULATED -> drawSimulatedWallpaperBackdrop(false)
+                    WidgetPreviewBackdropMode.DARK_SIMULATED -> drawSimulatedWallpaperBackdrop(true)
+                    else -> drawRect(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent),
+                            endY = 260f
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        bottomBar = {
-            Surface(
-                onClick = model::save,
-                enabled = model.canSave,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(16.dp)
-                    .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = if (model.canSave) 1f else 0.38f)
-            ) {
-                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    if (model.saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(12.dp).size(24.dp),
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(
-                                if (model.saveFailure == SingleEventWidgetSaveFailure.REFRESH) {
-                                    R.string.widget_config_retry_refresh
-                                } else {
-                                    R.string.widget_config_save
-                                }
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
+                    )
                 }
             }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-        ) {
-            if (model.loadFailed) {
-                item {
-                    Text(
-                        text = stringResource(R.string.widget_load_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable(role = Role.Button, onClick = model::retryLoad).padding(vertical = 16.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Fixed top preview floating over real or simulated wallpaper
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.38f)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                WidgetConfigStageTopBar(
+                    title = stringResource(R.string.single_widget_config_title),
+                    backEnabled = !model.saving,
+                    onBackClick = onCancel
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (model.ready) {
+                        SingleEventWidgetPreview(
+                            widgetId = appWidgetId,
+                            text = previewTarget?.let { SingleEventWidgetPolicy.buildText(context, it, dateFormatMode) },
+                            config = widgetAppearance,
+                            widthDp = widthDp,
+                            heightDp = heightDp,
+                            backdropMode = WidgetPreviewBackdropMode.LIVE_WALLPAPER
+                        )
+                    } else if (!model.loadFailed) {
+                        CircularProgressIndicator(color = Color.White)
+                    }
+                }
+                if (model.ready) {
+                    WidgetPreviewBackdropSelector(
+                        selected = backdropMode,
+                        includeLiveOption = true,
+                        onSelected = onBackdropModeChange,
+                        translucentChrome = true,
+                        modifier = Modifier.padding(bottom = 6.dp)
                     )
                 }
-            } else if (!model.ready) {
-                item { CircularProgressIndicator(modifier = Modifier.padding(24.dp)) }
-            } else {
-                item {
-                    SingleEventWidgetPreview(
-                        appWidgetId,
-                        previewTarget?.let { SingleEventWidgetPolicy.buildText(context, it, dateFormatMode) },
-                        widgetAppearance,
-                        widthDp,
-                        heightDp
-                    )
-                    if (hasMissingSelection) {
-                        Text(
-                            text = stringResource(R.string.single_widget_missing_target_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(bottom = 8.dp)
+            }
+
+            // Bottom drawer-style configuration panel
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.62f),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = MaterialTheme.colorScheme.background,
+                shadowElevation = 8.dp
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    RoundedCornerShape(2.dp)
+                                )
                         )
                     }
-                    SongModeTabRow(
-                        options = listOf(
-                            0 to stringResource(R.string.single_widget_select_event),
-                            1 to stringResource(R.string.widget_config_layer_appearance)
-                        ),
-                        selected = tab,
-                        onSelected = { tab = it },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                model.saveFailure?.let { failure ->
-                    item {
-                        Text(
-                            text = stringResource(
-                                if (failure == SingleEventWidgetSaveFailure.REFRESH) {
-                                    R.string.single_widget_refresh_failed
-                                } else {
-                                    R.string.widget_save_failed
-                                }
+                    if (model.ready) {
+                        if (hasMissingSelection) {
+                            Text(
+                                text = stringResource(R.string.single_widget_missing_target_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
+                        SongModeTabRow(
+                            options = listOf(
+                                0 to stringResource(R.string.single_widget_select_event),
+                                1 to stringResource(R.string.widget_config_layer_appearance)
                             ),
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(vertical = 16.dp)
+                            selected = tab,
+                            onSelected = { tab = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
                         )
                     }
-                }
-                if (tab == 1) {
-                    item {
-                        SettingsSwitchRow(
-                            title = stringResource(R.string.single_widget_follow_appearance),
-                            checked = model.appearance == null,
-                            enabled = model.canSave,
-                            onCheckedChange = { follow -> model.changeAppearance(if (follow) null else defaultConfig) }
-                        )
-                        if (model.appearance != null) {
-                            WidgetAppearanceOptions(
-                                widgetAppearance,
-                                model::changeAppearance,
-                                includeAdvanced = true,
-                                enabled = model.canSave
-                            )
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        if (model.loadFailed) {
+                            item {
+                                Text(
+                                    text = stringResource(R.string.widget_load_failed),
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .clickable(role = Role.Button, onClick = model::retryLoad)
+                                        .padding(vertical = 16.dp)
+                                )
+                            }
+                        } else if (!model.ready) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else {
+                            model.saveFailure?.let { failure ->
+                                item {
+                                    Text(
+                                        text = stringResource(
+                                            if (failure == SingleEventWidgetSaveFailure.REFRESH) {
+                                                R.string.single_widget_refresh_failed
+                                            } else {
+                                                R.string.widget_save_failed
+                                            }
+                                        ),
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(vertical = 12.dp)
+                                    )
+                                }
+                            }
+                            if (tab == 1) {
+                                item {
+                                    SettingsSwitchRow(
+                                        title = stringResource(R.string.single_widget_follow_appearance),
+                                        checked = model.appearance == null,
+                                        enabled = model.canSave,
+                                        onCheckedChange = { follow ->
+                                            model.changeAppearance(if (follow) null else defaultConfig)
+                                        }
+                                    )
+                                    if (model.appearance != null) {
+                                        WidgetAppearanceOptions(
+                                            widgetAppearance,
+                                            model::changeAppearance,
+                                            includeAdvanced = true,
+                                            enabled = model.canSave
+                                        )
+                                    }
+                                }
+                            } else {
+                                item {
+                                    OutlinedTextField(
+                                        value = search,
+                                        onValueChange = { search = it },
+                                        label = { Text(stringResource(R.string.single_widget_search)) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                    )
+                                    if (showFollowNearest) {
+                                        SelectionRow(
+                                            title = followNearestTitle,
+                                            subtitle = followNearestDesc,
+                                            selected = model.selection == SINGLE_EVENT_FOLLOW_NEAREST,
+                                            enabled = model.canSave,
+                                            onClick = { model.select(SINGLE_EVENT_FOLLOW_NEAREST) }
+                                        )
+                                    }
+                                }
+                                items(visible, key = { it.first.id }) { (event, subtitle) ->
+                                    SelectionRow(
+                                        title = event.title,
+                                        subtitle = subtitle,
+                                        selected = model.selection == event.id,
+                                        enabled = model.canSave,
+                                        onClick = { model.select(event.id) }
+                                    )
+                                }
+                                if (visible.isEmpty() && !showFollowNearest && query.isNotEmpty()) item {
+                                    Text(
+                                        stringResource(R.string.home_empty_no_matches),
+                                        modifier = Modifier.padding(vertical = 12.dp)
+                                    )
+                                }
+                            }
                         }
                     }
-                } else {
-                    item {
-                        OutlinedTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            label = { Text(stringResource(R.string.single_widget_search)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    WidgetConfigSaveBar(
+                        enabled = model.canSave,
+                        isSaving = model.saving,
+                        onSaveClick = model::save,
+                        label = stringResource(
+                            if (model.saveFailure == SingleEventWidgetSaveFailure.REFRESH) {
+                                R.string.widget_config_retry_refresh
+                            } else {
+                                R.string.widget_config_save
+                            }
                         )
-                        if (showFollowNearest) {
-                            SelectionRow(
-                                title = followNearestTitle,
-                                subtitle = followNearestDesc,
-                                selected = model.selection == SINGLE_EVENT_FOLLOW_NEAREST,
-                                enabled = model.canSave,
-                                onClick = { model.select(SINGLE_EVENT_FOLLOW_NEAREST) }
-                            )
-                        }
-                    }
-                    items(visible, key = { it.first.id }) { (event, subtitle) ->
-                        SelectionRow(
-                            title = event.title,
-                            subtitle = subtitle,
-                            selected = model.selection == event.id,
-                            enabled = model.canSave,
-                            onClick = { model.select(event.id) }
-                        )
-                    }
-                    if (visible.isEmpty() && !showFollowNearest && query.isNotEmpty()) item {
-                        Text(stringResource(R.string.home_empty_no_matches), modifier = Modifier.padding(vertical = 12.dp))
-                    }
+                    )
                 }
             }
         }
@@ -528,7 +599,8 @@ private fun SingleEventWidgetPreview(
     text: SingleEventWidgetText?,
     config: WidgetConfig,
     widthDp: Int,
-    heightDp: Int
+    heightDp: Int,
+    backdropMode: WidgetPreviewBackdropMode = WidgetPreviewBackdropMode.AUTO
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -546,11 +618,11 @@ private fun SingleEventWidgetPreview(
         )
     }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        val factor = minOf(1f, maxWidth.value / widthDp, 320f / heightDp)
-        WidgetPreviewBackdropStage(config = config) {
+        val factor = minOf(1f, maxWidth.value / widthDp, 196f / heightDp)
+        WidgetPreviewBackdropStage(config = config, backdropMode = backdropMode) {
             AndroidView(
                 modifier = Modifier.width((widthDp * factor).dp).height((heightDp * factor).dp),
                 factory = { FrameLayout(it) },

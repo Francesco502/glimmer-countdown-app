@@ -95,11 +95,34 @@ class WidgetLayoutResourceTest {
     }
 
     @Test
-    fun placedWidgets_areReconfigurableOnAndroid12Launchers() {
-        val providerInfo = readLayoutText("xml-v31/countdown_widget_info.xml")
+    fun placedWidgets_areReconfigurableOnAndroid9Through12PlusLaunchers() {
+        val v31ProviderInfo = readLayoutText("xml-v31/countdown_widget_info.xml")
+        val v28ProviderInfo = readLayoutText("xml-v28/countdown_widget_info.xml")
+        val v28SingleProviderInfo = readLayoutText("xml-v28/single_event_widget_info.xml")
 
-        assertTrue(providerInfo.contains("android:configure=\"com.example.timeapk.widget.WidgetConfigActivity\""))
-        assertTrue(providerInfo.contains("android:widgetFeatures=\"reconfigurable\""))
+        assertTrue(v31ProviderInfo.contains("android:configure=\"com.example.timeapk.widget.WidgetConfigActivity\""))
+        assertTrue(v31ProviderInfo.contains("android:widgetFeatures=\"reconfigurable\""))
+        assertTrue(v28ProviderInfo.contains("android:configure=\"com.example.timeapk.widget.WidgetConfigActivity\""))
+        assertTrue(v28ProviderInfo.contains("android:widgetFeatures=\"reconfigurable\""))
+        assertTrue(v28SingleProviderInfo.contains("android:configure=\"com.example.timeapk.widget.SingleEventWidgetConfigActivity\""))
+        assertTrue(v28SingleProviderInfo.contains("android:widgetFeatures=\"reconfigurable\""))
+    }
+
+    @Test
+    fun widgetConfigActivities_useLiveWallpaperTransparentTheme() {
+        val manifest = File("src/main/AndroidManifest.xml").takeIf(File::exists)
+            ?.readText(Charsets.UTF_8)
+            ?: File("app/src/main/AndroidManifest.xml").readText(Charsets.UTF_8)
+        assertTrue(manifest.contains("android:name=\".widget.WidgetConfigActivity\""))
+        assertTrue(manifest.contains("android:name=\".widget.SingleEventWidgetConfigActivity\""))
+        assertEquals(2, Regex("""android:theme="@style/Theme\.TimeAPK\.WidgetConfig"""").findAll(manifest).count())
+
+        listOf("values/themes.xml", "values-v31/themes.xml").forEach { relative ->
+            val themes = readLayoutText(relative)
+            assertTrue("$relative missing Theme.TimeAPK.WidgetConfig", themes.contains("name=\"Theme.TimeAPK.WidgetConfig\""))
+            assertTrue("$relative missing windowShowWallpaper", themes.contains("<item name=\"android:windowShowWallpaper\">true</item>"))
+            assertTrue("$relative missing transparent windowBackground", themes.contains("<item name=\"android:windowBackground\">@android:color/transparent</item>"))
+        }
     }
 
     @Test

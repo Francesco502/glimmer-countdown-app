@@ -55,6 +55,7 @@ enum class SongSettingMarkKind {
     Widget,
     Display,
     Categories,
+    Reminders,
     Milestone,
     Data,
     About
@@ -94,6 +95,7 @@ fun SongSettingMark(
         SongSettingMarkKind.Widget -> SongLineIconKind.Ruyi
         SongSettingMarkKind.Display -> SongLineIconKind.Scroll
         SongSettingMarkKind.Categories -> SongLineIconKind.Bookmark
+        SongSettingMarkKind.Reminders -> SongLineIconKind.Reminder
         SongSettingMarkKind.Milestone -> SongLineIconKind.Plum
         SongSettingMarkKind.Data -> SongLineIconKind.Book
         SongSettingMarkKind.About -> SongLineIconKind.Seal

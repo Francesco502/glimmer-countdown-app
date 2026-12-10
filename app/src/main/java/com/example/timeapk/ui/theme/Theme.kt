@@ -82,13 +82,19 @@ private fun songDynamicColorScheme(
 private fun applyStatusBarStyle(
     view: android.view.View,
     backgroundColorArgb: Int,
-    darkIcons: Boolean
+    darkIcons: Boolean,
+    transparentStatusBar: Boolean = false,
+    lightStatusBarIcons: Boolean? = null
 ) {
     val window = view.context.findActivity()?.window ?: return
-    window.statusBarColor = backgroundColorArgb
+    window.statusBarColor = if (transparentStatusBar) android.graphics.Color.TRANSPARENT else backgroundColorArgb
     window.navigationBarColor = backgroundColorArgb
     WindowCompat.getInsetsController(window, view).apply {
-        isAppearanceLightStatusBars = darkIcons
+        isAppearanceLightStatusBars = if (transparentStatusBar) {
+            lightStatusBarIcons ?: darkIcons
+        } else {
+            darkIcons
+        }
         isAppearanceLightNavigationBars = darkIcons
     }
 }
@@ -104,6 +110,8 @@ fun TimeAPKTheme(
     customSurfaceHex: String? = null,
     customPrimaryHex: String? = null,
     customOnBackgroundHex: String? = null,
+    transparentStatusBar: Boolean = false,
+    lightStatusBarIcons: Boolean? = null,
     content: @Composable () -> Unit
 ) {
     val resolvedDark = when (themeMode) {
@@ -178,7 +186,9 @@ fun TimeAPKTheme(
                     backgroundColorArgb = colorScheme.background.toArgb(),
                     darkIcons = ColorContrastGuardrail.ensureReadableText(
                         Color.Black, colorScheme.background
-                    ) == Color.Black
+                    ) == Color.Black,
+                    transparentStatusBar = transparentStatusBar,
+                    lightStatusBarIcons = lightStatusBarIcons
                 )
             }
         }

@@ -249,7 +249,7 @@
     <string name="settings_font_preview_text">白驹过隙，拾光留痕 123</string>
     <string name="language_zh">中文</string>
     <string name="language_en">English</string>
-    <string name="settings_category_display_title">显示与语言</string>
+    <string name="settings_category_display_title">显示与交互</string>
     <string name="widget_today_compact">今天</string>
     <string name="widget_lunar_prefix">农·%1$s</string>
     <string name="notification_channel_name">倒计时提醒</string>
@@ -366,11 +366,9 @@
     <string name="settings_entry_data_desc"></string>
     <string name="settings_about_entry_title">关于与更新</string>
     <string name="settings_entry_about_desc"></string>
-    <string name="settings_section_font_summary">字体：%1$s</string>
-    <string name="settings_typography_scale_title">字号与阅读密度</string>
+    <string name="settings_typography_scale_title">字号大小</string>
     <string name="settings_section_default_reminder_title">新建事件默认提醒</string>
     <string name="settings_section_milestone_display_title">节点显示</string>
-    <string name="settings_section_milestone_display_summary">节点显示 %1$s · 智能节点 %2$s</string>
     <string name="settings_section_milestone_reminder_title">里程碑提醒</string>
     <string name="settings_section_schedule_sync_title">系统日程同步</string>
     <string name="settings_section_custom_milestones_title">自定义里程碑</string>
@@ -604,9 +602,9 @@
         <item quantity="other">确定删除分类「%1$s」吗？其中的 %2$d 个事件会移到“其他”。</item>
     </plurals>
     <string name="category_deleted">已删除分类「%1$s」</string>
-    <string name="settings_appearance_entry_title">主题与动效</string>
+    <string name="settings_appearance_entry_title">主题</string>
     <!-- 4.2 widget settings -->
-    <string name="widget_config_apply_to_all_confirm">已有的列表小组件将改用当前默认配置，各自的单独设置会被覆盖。</string>
+    <string name="widget_config_apply_to_all_confirm">已有的列表小组件将改用当前默认配置，各自的单独设置会被覆盖；已自定义外观的单事件小组件也会恢复跟随默认外观，所选日子不受影响。</string>
     <string name="widget_config_reset_confirm">这个小组件将恢复为默认配置，单独设置会被清除。</string>
     <string name="widget_config_opacity_unavailable">当前背景不支持调整透明度。</string>
     <string name="widget_config_preview_size">预览尺寸</string>
@@ -668,5 +666,30 @@
     <string name="settings_section_reminder_timing">%1$s · %2$s</string>
     <string name="lunar_short">农历%1$d月%2$d日</string>
     <string name="lunar_short_leap">农历闰%1$d月%2$d日</string>
+    <!-- 4.3.7 settings IA & widget config polish -->
+    <string name="settings_group_interface_desktop">界面与桌面</string>
+    <string name="settings_group_content_reminders">内容与提醒</string>
+    <string name="settings_group_data_app">数据与应用</string>
+    <string name="settings_milestone_nodes_entry_title">纪念节点</string>
+    <string name="settings_entry_milestone_nodes_desc"></string>
+    <plurals name="settings_milestone_nodes_summary_on">
+        <item quantity="other">已开启 · %1$d 个自定义</item>
+    </plurals>
+    <string name="settings_milestone_nodes_summary_off">已关闭</string>
+    <string name="settings_schedule_advanced_title">高级与诊断</string>
+    <string name="settings_data_primary_group_title">完整备份与恢复（推荐）</string>
+    <string name="export_complete_zip_summary">含事件、配图、分类、置顶与排序</string>
+    <string name="import_events_summary">支持完整 ZIP、JSON、CSV 与纯文本</string>
+    <string name="settings_data_other_exports_title">其他格式导出</string>
+    <string name="settings_data_other_exports_summary">JSON、CSV 与纯文本</string>
+    <string name="widget_config_appearance_group_glass">通透与玻璃</string>
+    <string name="widget_config_appearance_group_material">经典材质</string>
+    <string name="widget_config_liquid_glass_contrast_hint">文字颜色会同步切换浅色晶透或深色熏黑玻璃底。</string>
+    <string name="widget_config_contrast_auto_short">文字自适应</string>
+    <string name="widget_preview_backdrop_live">真实壁纸</string>
+    <string name="widget_preview_backdrop_light">浅色壁纸</string>
+    <string name="widget_preview_backdrop_dark">深色壁纸</string>
+    <string name="widget_config_reset_single_appearances">单事件小组件恢复跟随默认外观</string>
+    <string name="widget_config_reset_single_appearances_confirm">将所有单事件小组件外观恢复为跟随默认，所选日子不受影响。</string>
 </resources>
 

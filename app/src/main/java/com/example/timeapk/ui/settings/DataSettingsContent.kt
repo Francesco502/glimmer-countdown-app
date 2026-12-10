@@ -650,12 +650,12 @@ fun DataSettingsContent(
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
-        SettingsGroupHeader(title = stringResource(R.string.export_import))
+        SettingsGroupHeader(title = stringResource(R.string.settings_data_primary_group_title))
         Text(
             text = stringResource(R.string.export_images_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
         )
         if (importBusy) {
             val completed = importProgress?.first ?: 0
@@ -668,6 +668,7 @@ fun DataSettingsContent(
 
         SettingsActionRow(
             label = stringResource(R.string.export_complete_zip),
+            supportingText = stringResource(R.string.export_complete_zip_summary),
             onClick = {
                 if (!transferBusy) saveZipLauncher.launch("glimmer-backup.zip")
             }
@@ -675,63 +676,8 @@ fun DataSettingsContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
 
         SettingsActionRow(
-            label = stringResource(R.string.export_events),
-            onClick = {
-                if (!transferBusy) scope.launch {
-                    val events = repository.getAllEventsSnapshot()
-                    val json = events.toJsonString(app.categoryRepository.getAllSnapshot())
-                    shareTextOrFileExport(json, "application/json", "timeapk-events.json")
-                }
-            }
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
-
-        SettingsActionRow(
-            label = stringResource(R.string.export_events_file),
-            onClick = {
-                if (!transferBusy) saveJsonLauncher.launch("timeapk-events.json")
-            }
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
-
-        SettingsActionRow(
-            label = stringResource(R.string.export_csv),
-            onClick = {
-                if (!transferBusy) scope.launch {
-                    val events = repository.getAllEventsSnapshot()
-                    val csv = events.toCsvString()
-                    shareTextOrFileExport(csv, "text/csv", "timeapk-events.csv")
-                }
-            }
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
-
-        SettingsActionRow(
-            label = stringResource(R.string.export_csv_file),
-            onClick = {
-                if (!transferBusy) saveCsvLauncher.launch("timeapk-events.csv")
-            }
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
-
-        SettingsActionRow(
-            label = stringResource(R.string.export_plain_text),
-            onClick = {
-                if (!transferBusy) scope.launch {
-                    val events = repository.getAllEventsSnapshot()
-                    val text = events.toPlainTextListString(
-                        resources.getString(R.string.days_left_label),
-                        resources.getString(R.string.days_past_label),
-                        resources.getString(R.string.days_left)
-                    )
-                    shareTextOrFileExport(text, "text/plain", "timeapk-events.txt")
-                }
-            }
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
-
-        SettingsActionRow(
             label = stringResource(R.string.import_events),
+            supportingText = stringResource(R.string.import_events_summary),
             onClick = {
                 if (!transferBusy) {
                     showImportDialog = true
@@ -741,7 +687,70 @@ fun DataSettingsContent(
                 }
             }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsExpandableSection(
+            title = stringResource(R.string.settings_data_other_exports_title),
+            summary = stringResource(R.string.settings_data_other_exports_summary),
+            initiallyExpanded = false
+        ) {
+            SettingsActionRow(
+                label = stringResource(R.string.export_events),
+                onClick = {
+                    if (!transferBusy) scope.launch {
+                        val events = repository.getAllEventsSnapshot()
+                        val json = events.toJsonString(app.categoryRepository.getAllSnapshot())
+                        shareTextOrFileExport(json, "application/json", "timeapk-events.json")
+                    }
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+
+            SettingsActionRow(
+                label = stringResource(R.string.export_events_file),
+                onClick = {
+                    if (!transferBusy) saveJsonLauncher.launch("timeapk-events.json")
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+
+            SettingsActionRow(
+                label = stringResource(R.string.export_csv),
+                onClick = {
+                    if (!transferBusy) scope.launch {
+                        val events = repository.getAllEventsSnapshot()
+                        val csv = events.toCsvString()
+                        shareTextOrFileExport(csv, "text/csv", "timeapk-events.csv")
+                    }
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+
+            SettingsActionRow(
+                label = stringResource(R.string.export_csv_file),
+                onClick = {
+                    if (!transferBusy) saveCsvLauncher.launch("timeapk-events.csv")
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+
+            SettingsActionRow(
+                label = stringResource(R.string.export_plain_text),
+                onClick = {
+                    if (!transferBusy) scope.launch {
+                        val events = repository.getAllEventsSnapshot()
+                        val text = events.toPlainTextListString(
+                            resources.getString(R.string.days_left_label),
+                            resources.getString(R.string.days_past_label),
+                            resources.getString(R.string.days_left)
+                        )
+                        shareTextOrFileExport(text, "text/plain", "timeapk-events.txt")
+                    }
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+        }
     }
 }
 

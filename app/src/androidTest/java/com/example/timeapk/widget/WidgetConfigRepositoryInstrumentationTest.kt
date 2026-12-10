@@ -206,4 +206,39 @@ class WidgetConfigRepositoryInstrumentationTest {
             repository.setAllInstanceConfigs(originalInstances)
         }
     }
+
+    @Test
+    fun resetAllSingleEventAppearancesToDefaultPreservesSelectionsAndListConfigs() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = context.widgetConfigDataStore
+        val selectionsKey = stringPreferencesKey("single_event_widget_selections_json")
+        val singleAppearancesKey = stringPreferencesKey("single_event_widget_appearances_json")
+        val listInstancesKey = stringPreferencesKey("widget_instance_configs_json")
+        val original = store.data.first()
+        val repository = WidgetConfigRepository(context)
+        val customSingle = WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, backgroundOpacityPercent = 40)
+        val customList = WidgetConfig.default().copy(appearancePreset = APPEARANCE_SEAL)
+
+        try {
+            repository.setConfigForWidget(71_001, customList)
+            repository.setSingleEventConfiguration(71_002, SingleEventWidgetConfiguration(selection = 42, appearance = customSingle))
+            repository.setSingleEventConfiguration(71_003, SingleEventWidgetConfiguration(selection = SINGLE_EVENT_FOLLOW_NEAREST, appearance = null))
+
+            repository.resetAllSingleEventAppearancesToDefault()
+
+            assertEquals(customList, repository.getConfigForWidget(71_001))
+            val updatedFirstSingle = repository.getSingleEventConfiguration(71_002)
+            assertEquals(42, updatedFirstSingle.selection)
+            assertEquals(null, updatedFirstSingle.appearance)
+            val updatedSecondSingle = repository.getSingleEventConfiguration(71_003)
+            assertEquals(SINGLE_EVENT_FOLLOW_NEAREST, updatedSecondSingle.selection)
+            assertEquals(null, updatedSecondSingle.appearance)
+        } finally {
+            store.edit { prefs ->
+                listOf(selectionsKey, singleAppearancesKey, listInstancesKey).forEach { key ->
+                    original[key]?.let { prefs[key] = it } ?: prefs.remove(key)
+                }
+            }
+        }
+    }
 }

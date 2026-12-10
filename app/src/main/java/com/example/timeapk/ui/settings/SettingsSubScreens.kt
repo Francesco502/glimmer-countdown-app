@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 import com.example.timeapk.ui.theme.SongColorSwatch
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongHexColorField
+import com.example.timeapk.ui.theme.SongLineIcon
+import com.example.timeapk.ui.theme.SongLineIconKind
 import com.example.timeapk.ui.theme.normalizeOpaqueThemeHex
 import com.example.timeapk.ui.theme.typographyForFontPreset
 import kotlin.math.roundToInt
@@ -94,8 +96,6 @@ fun AppearanceSettingsContent(
     val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = 4)
     val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
     val dynamicColorEnabled by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
-    val reduceMotionEnabled by prefs.reduceMotionEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
-    val songSoundEnabled by prefs.songSoundEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     var appBaseFontScaleDraft by remember(appBaseFontScale) { mutableFloatStateOf(appBaseFontScale) }
     var colorPickerKey by remember { mutableStateOf<String?>(null) }
     var showFontPresetDialog by remember { mutableStateOf(false) }
@@ -332,26 +332,29 @@ fun AppearanceSettingsContent(
             )
         }
 
-        SettingsExpandableSection(
-            title = stringResource(R.string.font_title),
-            summary = stringResource(R.string.settings_section_font_summary, fontPresetTitle(fontPreset))
-        ) {
-            SettingsPressableRow(onClick = { showFontPresetDialog = true }) {
-                val description = fontPresetDescription(fontPreset)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_font_picker_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    SettingsSupportText(text = description)
-                }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+        SettingsPressableRow(onClick = { showFontPresetDialog = true }) {
+            val description = fontPresetDescription(fontPreset)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = fontPresetTitle(fontPreset),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    text = stringResource(R.string.font_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                SettingsSupportText(text = description)
             }
+            Text(
+                text = fontPresetTitle(fontPreset),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            SongLineIcon(
+                kind = SongLineIconKind.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                size = 18.dp
+            )
         }
 
         SettingsExpandableSection(
@@ -391,28 +394,6 @@ fun AppearanceSettingsContent(
             ) {
                 Text(stringResource(R.string.settings_font_scale_reset))
             }
-        }
-
-        SettingsExpandableSection(
-            title = stringResource(R.string.settings_motion_sound_title),
-            summary = listOfNotNull(
-                stringResource(R.string.settings_reduce_motion_title).takeIf { reduceMotionEnabled },
-                stringResource(R.string.settings_song_sound_title).takeIf { songSoundEnabled }
-            ).joinToString(" · ").ifEmpty { stringResource(R.string.settings_value_default) }
-        ) {
-            SettingsSwitchRow(
-                title = stringResource(R.string.settings_reduce_motion_title),
-                summary = stringResource(R.string.settings_reduce_motion_summary),
-                checked = reduceMotionEnabled,
-                onCheckedChange = { scope.launch { prefs.setReduceMotionEnabled(it) } }
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaSoft))
-            SettingsSwitchRow(
-                title = stringResource(R.string.settings_song_sound_title),
-                summary = stringResource(R.string.settings_song_sound_summary),
-                checked = songSoundEnabled,
-                onCheckedChange = { scope.launch { prefs.setSongSoundEnabled(it) } }
-            )
         }
     }
 }

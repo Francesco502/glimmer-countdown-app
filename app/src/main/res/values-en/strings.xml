@@ -281,7 +281,7 @@
     <string name="settings_font_preview_text">Time leaves a glimmer 123</string>
     <string name="language_zh">Chinese</string>
     <string name="language_en">English</string>
-    <string name="settings_category_display_title">Display &amp; language</string>
+    <string name="settings_category_display_title">Display &amp; interaction</string>
 
     <!-- Widget status labels -->
     <string name="widget_today_compact">Today</string>
@@ -421,11 +421,9 @@
     <string name="settings_entry_data_desc"></string>
     <string name="settings_about_entry_title">About &amp; updates</string>
     <string name="settings_entry_about_desc"></string>
-    <string name="settings_section_font_summary">Font: %1$s</string>
-    <string name="settings_typography_scale_title">Text size and reading density</string>
+    <string name="settings_typography_scale_title">Font size</string>
     <string name="settings_section_default_reminder_title">New-event default reminder</string>
     <string name="settings_section_milestone_display_title">Milestone display</string>
-    <string name="settings_section_milestone_display_summary">Milestones %1$s · Smart milestones %2$s</string>
     <string name="settings_section_milestone_reminder_title">Milestone reminder</string>
     <string name="settings_section_schedule_sync_title">System calendar sync</string>
     <string name="settings_section_custom_milestones_title">Custom milestones</string>
@@ -664,9 +662,9 @@
         <item quantity="other">Delete the category “%1$s”? Its %2$d events move to Other.</item>
     </plurals>
     <string name="category_deleted">Deleted the category “%1$s”</string>
-    <string name="settings_appearance_entry_title">Theme and motion</string>
+    <string name="settings_appearance_entry_title">Theme</string>
     <!-- 4.2 widget settings -->
-    <string name="widget_config_apply_to_all_confirm">Existing list widgets will switch to the current default settings and lose their own settings.</string>
+    <string name="widget_config_apply_to_all_confirm">Existing list widgets will use the current default configuration and overwrite their own settings. Single-event widgets with custom appearance will also follow the default appearance while keeping their selected events.</string>
     <string name="widget_config_reset_confirm">This widget will go back to the default settings and lose its own settings.</string>
     <string name="widget_config_opacity_unavailable">This background does not support transparency.</string>
     <string name="widget_config_preview_size">Preview size</string>
@@ -730,5 +728,31 @@
     <string name="settings_section_reminder_timing">%1$s · %2$s</string>
     <string name="lunar_short">Lunar %1$d/%2$d</string>
     <string name="lunar_short_leap">Leap lunar %1$d/%2$d</string>
+    <!-- 4.3.7 settings IA & widget config polish -->
+    <string name="settings_group_interface_desktop">Interface &amp; home screen</string>
+    <string name="settings_group_content_reminders">Content &amp; reminders</string>
+    <string name="settings_group_data_app">Data &amp; app</string>
+    <string name="settings_milestone_nodes_entry_title">Milestones</string>
+    <string name="settings_entry_milestone_nodes_desc"></string>
+    <plurals name="settings_milestone_nodes_summary_on">
+        <item quantity="one">On · %1$d custom</item>
+        <item quantity="other">On · %1$d custom</item>
+    </plurals>
+    <string name="settings_milestone_nodes_summary_off">Off</string>
+    <string name="settings_schedule_advanced_title">Advanced &amp; diagnostics</string>
+    <string name="settings_data_primary_group_title">Full backup &amp; restore (Recommended)</string>
+    <string name="export_complete_zip_summary">Includes events, images, categories, pins, and sorting</string>
+    <string name="import_events_summary">Supports full ZIP, JSON, CSV, and plain text</string>
+    <string name="settings_data_other_exports_title">Other export formats</string>
+    <string name="settings_data_other_exports_summary">JSON, CSV, and plain text</string>
+    <string name="widget_config_appearance_group_glass">Translucent &amp; glass</string>
+    <string name="widget_config_appearance_group_material">Classic materials</string>
+    <string name="widget_config_liquid_glass_contrast_hint">Text color also switches between crystal-light and smoked-dark glass.</string>
+    <string name="widget_config_contrast_auto_short">Adaptive text</string>
+    <string name="widget_preview_backdrop_live">Live wallpaper</string>
+    <string name="widget_preview_backdrop_light">Light wallpaper</string>
+    <string name="widget_preview_backdrop_dark">Dark wallpaper</string>
+    <string name="widget_config_reset_single_appearances">Reset single-event widgets to default appearance</string>
+    <string name="widget_config_reset_single_appearances_confirm">All single-event widgets will follow the default appearance while keeping their selected events.</string>
 </resources>
 

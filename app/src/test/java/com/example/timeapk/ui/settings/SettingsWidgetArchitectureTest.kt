@@ -60,24 +60,35 @@ class SettingsWidgetArchitectureTest {
             .substringBefore("internal fun WidgetAppearanceOptions(")
 
         assertTrue(topLevelBody.countOccurrences("SettingsExpandableSection(") == 2)
+        assertTrue(topLevelBody.contains("if (hasExistingWidgets)"))
+        assertTrue(topLevelBody.contains("existingSection(true)"))
+        assertTrue(topLevelBody.contains("defaultSection(false)"))
+        assertTrue(topLevelBody.contains("defaultSection(true)"))
         val defaultSectionBody = topLevelBody
-            .substringAfter("title = stringResource(R.string.widget_config_defaults_title)")
-            .substringBefore("title = stringResource(R.string.widget_config_existing_widgets)")
+            .substringAfter("val defaultSection: @Composable")
+            .substringBefore("val existingSection: @Composable")
         assertFalse(topLevelBody.contains("widgetFontScaleFlow"))
         assertTrue(defaultSectionBody.contains("summary = widgetConfigSummary(defaultWidgetConfig)"))
         assertTrue(defaultSectionBody.contains("widgetConfigRepository.setDefaultConfig(next)"))
         assertTrue(defaultSectionBody.contains("widget_config_apply_to_all"))
-        // Applying the default to every widget now asks first.
+        // Applying the default to every widget asks first and resets custom single-event appearances.
         assertTrue(topLevelBody.contains("R.string.widget_config_apply_to_all_confirm"))
         assertTrue(topLevelBody.contains("val latestDefault = widgetConfigRepository.getDefaultConfig()"))
         assertTrue(topLevelBody.contains("ids.associateWith { latestDefault }"))
+        assertTrue(topLevelBody.contains("resetAllSingleEventAppearancesToDefault()"))
+        assertTrue(topLevelBody.contains("confirmResetSingleAppearances"))
 
-        // Preview first, then two tabs instead of two-level headings.
+        // Preview first, compact backdrop/size strip, then two tabs instead of two-level headings.
         assertTrue(editorBody.contains("WidgetSettingsLayerHeader(title = stringResource(R.string.widget_config_layer_preview))"))
+        assertTrue(editorBody.contains("WidgetPreviewBackdropSelector("))
+        assertTrue(editorBody.contains("WidgetPreviewSizeStrip("))
         assertTrue(editorBody.indexOf("WidgetConfigPreview(") < editorBody.indexOf("SongModeTabRow("))
         assertFalse(editorBody.contains("widget_config_layer_display"))
 
         assertTrue(appearanceBody.contains("widget_config_appearance"))
+        assertTrue(appearanceBody.contains("widget_config_appearance_group_glass"))
+        assertTrue(appearanceBody.contains("widget_config_appearance_group_material"))
+        assertTrue(appearanceBody.contains("widget_config_liquid_glass_contrast_hint"))
         assertTrue(appearanceBody.contains("widgetAppearanceSupportsOpacity(config.appearancePreset)"))
         assertTrue(appearanceBody.contains("widget_config_border"))
         assertTrue(appearanceBody.contains("widget_config_corner"))
@@ -92,7 +103,7 @@ class SettingsWidgetArchitectureTest {
         assertTrue(contentBody.contains("widget_config_display_policy_help"))
         assertTrue(contentBody.contains("widget_config_density"))
         assertTrue(contentBody.contains("widget_config_show_lunar_prefix"))
-        assertTrue(contentBody.contains("widget_config_preview_size"))
+        assertFalse(contentBody.contains("widget_config_preview_size"))
         assertFalse(contentBody.contains("widget_config_width_cells"))
         assertFalse(contentBody.contains("widget_config_apply_to_all"))
 
@@ -118,10 +129,20 @@ class SettingsWidgetArchitectureTest {
     }
 
     @Test
+    fun widgetConfigSummaryHighlightsAppearanceAndOmitsCellSize() {
+        val widgetSettings = mainSource("ui/settings/WidgetSettingsContent.kt").readText(Charsets.UTF_8)
+        val summaryBody = widgetSettings.substringAfter("private fun widgetConfigSummary(")
+
+        assertTrue(summaryBody.contains("appearanceLabelRes(config.appearancePreset)"))
+        assertTrue(summaryBody.contains(".takeIf { widgetAppearanceSupportsOpacity(config.appearancePreset) }"))
+        assertFalse(summaryBody.contains("widget_config_size_summary"))
+    }
+
+    @Test
     fun widgetPreviewUsesCustomCellAspectRatio() {
         val widgetSettings = mainSource("ui/settings/WidgetSettingsContent.kt").readText(Charsets.UTF_8)
         val previewBody = widgetSettings
-            .substringAfter("private fun WidgetConfigPreview(")
+            .substringAfter("internal fun WidgetConfigPreview(")
             .substringBefore("internal fun buildWidgetPreviewView")
 
         assertTrue(previewBody.contains("clean.widthCells"))
@@ -142,14 +163,18 @@ class SettingsWidgetArchitectureTest {
     }
 
     @Test
-    fun widgetConfigSaveBarAvoidsSystemGestureArea() {
+    fun widgetConfigSaveBarAvoidsSystemGestureAreaAndMatchesSingleEventConfig() {
         val activity = mainSource("widget/WidgetConfigActivity.kt").readText(Charsets.UTF_8)
+        val singleActivity = mainSource("widget/SingleEventWidgetConfigActivity.kt").readText(Charsets.UTF_8)
         val saveBar = activity
-            .substringAfter("private fun WidgetConfigSaveBar(")
-            .substringBefore("@Composable", missingDelimiterValue = activity.substringAfter("private fun WidgetConfigSaveBar("))
+            .substringAfter("internal fun WidgetConfigSaveBar(")
+            .substringBefore("@Composable", missingDelimiterValue = activity.substringAfter("internal fun WidgetConfigSaveBar("))
 
         assertTrue(activity.contains("import androidx.compose.foundation.layout.navigationBarsPadding"))
         assertTrue(saveBar.contains(".navigationBarsPadding()"))
+        assertTrue(saveBar.contains("Surface("))
+        assertTrue(singleActivity.contains("WidgetConfigSaveBar("))
+        assertTrue(singleActivity.contains("WidgetPreviewBackdropSelector("))
     }
 
     private fun mainSource(relative: String): File {

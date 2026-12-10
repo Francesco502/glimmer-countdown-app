@@ -7,44 +7,61 @@ import java.io.File
 
 class SettingsStructureTest {
     @Test
-    fun appearanceSettings_useCollapsedSectionsAndFontDialog() {
+    fun appearanceSettings_useFocusedSectionsAndDirectFontPicker() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
         val appearance = source.substringBetween(
             "fun AppearanceSettingsContent(",
             "@Composable\nprivate fun FontPresetPickerDialog"
         )
 
-        assertTrue(appearance.countOccurrences("SettingsExpandableSection(") >= 4)
+        assertTrue(appearance.countOccurrences("SettingsExpandableSection(") == 3)
+        assertTrue(appearance.contains("SettingsPressableRow(onClick = { showFontPresetDialog = true })"))
         assertTrue(appearance.contains("FontPresetPickerDialog("))
         assertTrue(appearance.contains("showFontPresetDialog"))
+        assertFalse(appearance.contains("settings_motion_sound_title"))
         assertFalse(appearance.contains("4 to stringResource(R.string.font_slender_gold)"))
     }
 
     @Test
-    fun milestoneSettings_hideDenseDetailsBehindExpandableSections() {
+    fun reminderAndMilestoneSettings_areSplitWithNestedDiagnosticsAndSwitchRows() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
-        val milestone = source.substringBetween(
-            "fun MilestoneSettingsContent(",
+        val reminders = source.substringBetween(
+            "fun ReminderSettingsContent(",
+            "fun MilestoneNodesSettingsContent("
+        )
+        val milestones = source.substringBetween(
+            "fun MilestoneNodesSettingsContent(",
             "@Composable\nfun DataSettingsContent"
         )
 
-        assertTrue(milestone.countOccurrences("SettingsExpandableSection(") >= 4)
-        assertTrue(milestone.contains("settings_section_schedule_sync_title"))
-        assertTrue(milestone.contains("settings_section_custom_milestones_title"))
+        assertTrue(reminders.countOccurrences("SettingsExpandableSection(") >= 3)
+        assertTrue(reminders.contains("settings_section_default_reminder_title"))
+        assertTrue(reminders.contains("settings_section_schedule_sync_title"))
+        assertTrue(reminders.contains("settings_schedule_advanced_title"))
+        assertTrue(reminders.contains("settings_schedule_rrule_title"))
+        assertTrue(reminders.contains("SettingsSwitchRow("))
+        assertFalse(reminders.contains("ClassicalToggle("))
+
+        assertTrue(milestones.countOccurrences("SettingsExpandableSection(") >= 2)
+        assertTrue(milestones.contains("settings_section_milestone_display_title"))
+        assertTrue(milestones.contains("settings_section_custom_milestones_title"))
+        assertTrue(milestones.contains("settings_section_milestone_reminder_title"))
+        assertTrue(milestones.contains("SettingsSwitchRow("))
+        assertFalse(milestones.contains("ClassicalToggle("))
     }
 
     @Test
-    fun milestoneSettings_refreshScheduleSyncOnlyAfterSectionExpands() {
+    fun reminderSettings_refreshScheduleSyncOnlyAfterSectionExpands() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
-        val milestone = source.substringBetween(
-            "fun MilestoneSettingsContent(",
-            "@Composable\nfun DataSettingsContent"
+        val reminders = source.substringBetween(
+            "fun ReminderSettingsContent(",
+            "fun MilestoneNodesSettingsContent("
         )
 
-        assertFalse(milestone.contains("LaunchedEffect(Unit) {\n        refreshScheduleSyncStatus()"))
-        assertTrue(milestone.contains("scheduleSyncStatusLoaded"))
-        assertTrue(milestone.contains("onExpandedChange = { expanded ->"))
-        assertTrue(milestone.contains("if (expanded && !scheduleSyncStatusLoaded)"))
+        assertFalse(reminders.contains("LaunchedEffect(Unit) {\n        refreshScheduleSyncStatus()"))
+        assertTrue(reminders.contains("scheduleSyncStatusLoaded"))
+        assertTrue(reminders.contains("onExpandedChange = { expanded ->"))
+        assertTrue(reminders.contains("if (expanded && !scheduleSyncStatusLoaded)"))
     }
 
     @Test
@@ -107,15 +124,15 @@ class SettingsStructureTest {
     }
 
     @Test
-    fun milestoneSettingsRoutesReminderStatusActionsToMatchingScheduleDestinations() {
+    fun reminderSettingsRouteStatusActionsToMatchingScheduleDestinations() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
-        val milestone = source.substringBetween(
-            "fun MilestoneSettingsContent(",
-            "@Composable\nfun DataSettingsContent"
+        val reminders = source.substringBetween(
+            "fun ReminderSettingsContent(",
+            "fun MilestoneNodesSettingsContent("
         )
 
-        assertTrue(milestone.contains("settingsReminderStatusActionLabel("))
-        assertTrue(milestone.contains("settingsReminderStatusAction("))
+        assertTrue(reminders.contains("settingsReminderStatusActionLabel("))
+        assertTrue(reminders.contains("settingsReminderStatusAction("))
         assertTrue(source.contains("ReminderStatusAction.OpenNotificationSettings ->"))
         assertTrue(source.contains("{ context.openAppNotificationSettings() }"))
         assertTrue(source.contains("ReminderStatusAction.OpenCalendarSettings ->"))
@@ -341,51 +358,68 @@ class SettingsStructureTest {
     }
 
     @Test
-    fun displaySettingsUseExpandablePaperSections() {
+    fun displaySettingsExposeDirectControlsAndMotionSound() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
         val display = source.substringBetween(
             "fun DisplaySettingsContent(",
-            "@Composable\nfun MilestoneSettingsContent"
+            "@Composable\nfun ReminderSettingsContent"
         )
 
-        assertTrue(display.countOccurrences("SettingsExpandableSection(") >= 3)
         assertTrue(display.contains("settings_display_section_language_title"))
         assertTrue(display.contains("settings_display_section_home_title"))
         assertTrue(display.contains("settings_display_section_date_title"))
+        assertTrue(display.contains("settings_motion_sound_title"))
+        assertTrue(display.contains("SettingsSwitchRow("))
+        assertFalse(display.contains("ClassicalToggle("))
+        assertFalse(display.contains("SettingsExpandableSection("))
         assertFalse(display.contains("SettingsGroupHeader(title = stringResource(R.string.settings_category_display_title))"))
+    }
+
+    @Test
+    fun dataSettingsSeparatePrimaryBackupFromSecondaryExportFormats() {
+        val source = readSource("ui/settings/SettingsSubScreens.kt")
+        val data = source.substringBetween(
+            "fun DataSettingsContent(",
+            "@Composable\nfun AboutSettingsContent"
+        )
+
+        assertTrue(data.contains("settings_data_primary_group_title"))
+        assertTrue(data.contains("settings_data_other_exports_title"))
+        assertTrue(data.contains("SettingsExpandableSection("))
+        assertFalse(data.contains("SettingsGroupHeader(title = stringResource(R.string.export_import))"))
     }
 
     @Test
     fun milestoneReminderLeadTimeUsesPresetChipsAndAccessibleDeleteTargets() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
-        val milestone = source.substringBetween(
-            "fun MilestoneSettingsContent(",
+        val milestones = source.substringBetween(
+            "fun MilestoneNodesSettingsContent(",
             "@Composable\nfun DataSettingsContent"
         )
 
-        assertTrue(milestone.contains("ReminderLeadTimePresetRow("))
-        assertTrue(milestone.contains("leadTimePresets"))
-        assertFalse(milestone.contains("SnapWheelPicker(\n                items = remindDayOptions"))
-        assertTrue(milestone.contains(".size(40.dp)"))
-        assertTrue(milestone.contains("cd_delete_custom_milestone"))
-        assertFalse(milestone.contains("contentDescription = null"))
+        assertTrue(milestones.contains("ReminderLeadTimePresetRow("))
+        assertTrue(milestones.contains("leadTimePresets"))
+        assertFalse(milestones.contains("SnapWheelPicker(\n                items = remindDayOptions"))
+        assertTrue(milestones.contains(".size(40.dp)"))
+        assertTrue(milestones.contains("cd_delete_custom_milestone"))
+        assertFalse(milestones.contains("contentDescription = null"))
     }
 
     @Test
     fun reminderTimeSettingsUseValueRowsAndUnifiedWheelDialogs() {
         val source = readSource("ui/settings/SettingsSubScreens.kt")
-        val milestone = source.substringBetween(
-            "fun MilestoneSettingsContent(",
+        val remindersAndMilestones = source.substringBetween(
+            "fun ReminderSettingsContent(",
             "@Composable\nfun DataSettingsContent"
         )
 
-        assertTrue(milestone.contains("showDefaultEventReminderTimePicker"))
-        assertTrue(milestone.contains("showMilestoneReminderTimePicker"))
-        assertTrue(milestone.contains("SettingsValueRow("))
-        assertTrue(milestone.countOccurrences("SongWheelPickerDialog(") >= 2)
-        assertFalse(milestone.contains("SnapWheelPicker("))
-        assertFalse(milestone.contains("items = remindHourOptions"))
-        assertFalse(milestone.contains("items = remindMinuteOptions"))
+        assertTrue(remindersAndMilestones.contains("showDefaultEventReminderTimePicker"))
+        assertTrue(remindersAndMilestones.contains("showMilestoneReminderTimePicker"))
+        assertTrue(remindersAndMilestones.contains("SettingsValueRow("))
+        assertTrue(remindersAndMilestones.countOccurrences("SongWheelPickerDialog(") >= 2)
+        assertFalse(remindersAndMilestones.contains("SnapWheelPicker("))
+        assertFalse(remindersAndMilestones.contains("items = remindHourOptions"))
+        assertFalse(remindersAndMilestones.contains("items = remindMinuteOptions"))
     }
 
     @Test

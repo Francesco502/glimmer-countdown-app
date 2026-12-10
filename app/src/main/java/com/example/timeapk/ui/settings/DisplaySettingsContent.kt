@@ -41,6 +41,8 @@ fun DisplaySettingsContent(
     val homeDensityMode by prefs.homeDensityModeFlow.collectAsStateWithLifecycle(initialValue = 1)
     val nearestBannerEnabled by prefs.homeNearestBannerEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val dateFormatMode by prefs.dateFormatModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val reduceMotionEnabled by prefs.reduceMotionEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    val songSoundEnabled by prefs.songSoundEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
 
     Column(
         modifier = modifier
@@ -48,101 +50,93 @@ fun DisplaySettingsContent(
             .verticalScroll(rememberScrollState())
             .padding(24.dp)
     ) {
-        SettingsExpandableSection(
-            title = stringResource(R.string.settings_display_section_language_title),
-            summary = stringResource(if (languageMode == LANG_EN) R.string.language_en else R.string.language_zh),
-            initiallyExpanded = true
-        ) {
-            SettingsRadioGroup {
-                listOf(
-                    LANG_ZH to stringResource(R.string.language_zh),
-                    LANG_EN to stringResource(R.string.language_en)
-                ).forEach { (value, label) ->
-                    SettingsRadioRow(
-                        label = label,
-                        selected = languageMode == value,
-                        onClick = {
-                            scope.launch {
-                                val app = context.applicationContext as TimeApplication
-                                prefs.setLanguageMode(value)
-                                WidgetUpdater.refreshCountdownWidgets(app)
-                                com.example.timeapk.notifications.ReminderNotificationDelivery.ensureChannels(app)
-                                RescheduleAllWorker.enqueue(app, "manual_language_changed")
-                                val appliedByPlatform = com.example.timeapk.LocaleUtils.applyPlatformLocale(context, value)
-                                if (!appliedByPlatform) {
-                                    withContext(Dispatchers.Main) { activity?.recreate() }
-                                }
+        SettingsGroupHeader(title = stringResource(R.string.settings_display_section_language_title))
+        SettingsRadioGroup {
+            listOf(
+                LANG_ZH to stringResource(R.string.language_zh),
+                LANG_EN to stringResource(R.string.language_en)
+            ).forEach { (value, label) ->
+                SettingsRadioRow(
+                    label = label,
+                    selected = languageMode == value,
+                    onClick = {
+                        scope.launch {
+                            val app = context.applicationContext as TimeApplication
+                            prefs.setLanguageMode(value)
+                            WidgetUpdater.refreshCountdownWidgets(app)
+                            com.example.timeapk.notifications.ReminderNotificationDelivery.ensureChannels(app)
+                            RescheduleAllWorker.enqueue(app, "manual_language_changed")
+                            val appliedByPlatform = com.example.timeapk.LocaleUtils.applyPlatformLocale(context, value)
+                            if (!appliedByPlatform) {
+                                withContext(Dispatchers.Main) { activity?.recreate() }
                             }
                         }
-                    )
-                }
-            }
-        }
-
-        SettingsExpandableSection(
-            title = stringResource(R.string.settings_display_section_home_title),
-            summary = stringResource(if (homeDensityMode == 0) R.string.home_density_compact else R.string.home_density_detailed)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_show_hours),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                ClassicalToggle(
-                    checked = showHours,
-                    onCheckedChange = { scope.launch { prefs.setShowHours(it) } }
+                    }
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
+        }
 
-            SettingsSwitchRow(
-                title = stringResource(R.string.settings_nearest_banner_title),
-                summary = stringResource(R.string.settings_nearest_banner_summary),
-                checked = nearestBannerEnabled,
-                onCheckedChange = { scope.launch { prefs.setHomeNearestBannerEnabled(it) } }
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsGroupHeader(title = stringResource(R.string.settings_display_section_home_title))
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_show_hours),
+            checked = showHours,
+            onCheckedChange = { scope.launch { prefs.setShowHours(it) } }
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
 
-            SettingsRadioGroup {
-                listOf(
-                    Triple(0, R.string.home_density_compact, R.string.home_density_compact_summary),
-                    Triple(1, R.string.home_density_detailed, R.string.home_density_detailed_summary)
-                ).forEach { (value, titleRes, summaryRes) ->
-                    SettingsRadioRow(
-                        label = stringResource(titleRes),
-                        selected = homeDensityMode == value,
-                        onClick = { scope.launch { prefs.setHomeDensityMode(value) } },
-                        supportingText = stringResource(summaryRes)
-                    )
-                }
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_nearest_banner_title),
+            summary = stringResource(R.string.settings_nearest_banner_summary),
+            checked = nearestBannerEnabled,
+            onCheckedChange = { scope.launch { prefs.setHomeNearestBannerEnabled(it) } }
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
+
+        SettingsRadioGroup {
+            listOf(
+                Triple(0, R.string.home_density_compact, R.string.home_density_compact_summary),
+                Triple(1, R.string.home_density_detailed, R.string.home_density_detailed_summary)
+            ).forEach { (value, titleRes, summaryRes) ->
+                SettingsRadioRow(
+                    label = stringResource(titleRes),
+                    selected = homeDensityMode == value,
+                    onClick = { scope.launch { prefs.setHomeDensityMode(value) } },
+                    supportingText = stringResource(summaryRes)
+                )
             }
         }
 
-        SettingsExpandableSection(
-            title = stringResource(R.string.settings_display_section_date_title),
-            summary = stringResource(if (dateFormatMode == 1) R.string.date_format_dash else R.string.date_format_dot)
-        ) {
-            SettingsRadioGroup {
-                listOf(
-                    0 to R.string.date_format_dot,
-                    1 to R.string.date_format_dash
-                ).forEach { (value, labelRes) ->
-                    SettingsRadioRow(
-                        label = stringResource(labelRes),
-                        selected = dateFormatMode == value,
-                        onClick = { scope.launch { prefs.setDateFormatMode(value) } }
-                    )
-                }
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsGroupHeader(title = stringResource(R.string.settings_display_section_date_title))
+        SettingsRadioGroup {
+            listOf(
+                0 to R.string.date_format_dot,
+                1 to R.string.date_format_dash
+            ).forEach { (value, labelRes) ->
+                SettingsRadioRow(
+                    label = stringResource(labelRes),
+                    selected = dateFormatMode == value,
+                    onClick = { scope.launch { prefs.setDateFormatMode(value) } }
+                )
             }
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsGroupHeader(title = stringResource(R.string.settings_motion_sound_title))
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_reduce_motion_title),
+            summary = stringResource(R.string.settings_reduce_motion_summary),
+            checked = reduceMotionEnabled,
+            onCheckedChange = { scope.launch { prefs.setReduceMotionEnabled(it) } }
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaSoft))
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_song_sound_title),
+            summary = stringResource(R.string.settings_song_sound_summary),
+            checked = songSoundEnabled,
+            onCheckedChange = { scope.launch { prefs.setSongSoundEnabled(it) } }
+        )
     }
 }
 

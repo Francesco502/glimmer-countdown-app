@@ -56,45 +56,65 @@ import com.example.timeapk.ui.theme.SongSettingMarkKind
 import com.example.timeapk.ui.theme.SongSwitchVisual
 import com.example.timeapk.ui.theme.normalizeOpaqueThemeHex
 
+enum class SettingsSectionGroup(@param:StringRes val titleRes: Int) {
+    INTERFACE_DESKTOP(R.string.settings_group_interface_desktop),
+    CONTENT_REMINDERS(R.string.settings_group_content_reminders),
+    DATA_APP(R.string.settings_group_data_app)
+}
+
 enum class SettingsCategory(
     val titleRes: Int,
     val descriptionRes: Int,
-    val mark: SongSettingMarkKind
+    val mark: SongSettingMarkKind,
+    val group: SettingsSectionGroup
 ) {
     APPEARANCE(
         R.string.settings_appearance_entry_title,
         R.string.settings_entry_appearance_desc,
-        SongSettingMarkKind.Appearance
+        SongSettingMarkKind.Appearance,
+        SettingsSectionGroup.INTERFACE_DESKTOP
     ),
     WIDGET(
         R.string.widget_config_title,
         R.string.settings_entry_widget_desc,
-        SongSettingMarkKind.Widget
+        SongSettingMarkKind.Widget,
+        SettingsSectionGroup.INTERFACE_DESKTOP
     ),
     DISPLAY(
         R.string.settings_category_display_title,
         R.string.settings_entry_display_desc,
-        SongSettingMarkKind.Display
+        SongSettingMarkKind.Display,
+        SettingsSectionGroup.INTERFACE_DESKTOP
     ),
     CATEGORIES(
         R.string.settings_categories_title,
         R.string.settings_entry_categories_desc,
-        SongSettingMarkKind.Categories
+        SongSettingMarkKind.Categories,
+        SettingsSectionGroup.CONTENT_REMINDERS
     ),
-    MILESTONE(
+    REMINDERS(
         R.string.settings_milestone_entry_title,
         R.string.settings_entry_milestone_desc,
-        SongSettingMarkKind.Milestone
+        SongSettingMarkKind.Reminders,
+        SettingsSectionGroup.CONTENT_REMINDERS
+    ),
+    MILESTONES(
+        R.string.settings_milestone_nodes_entry_title,
+        R.string.settings_entry_milestone_nodes_desc,
+        SongSettingMarkKind.Milestone,
+        SettingsSectionGroup.CONTENT_REMINDERS
     ),
     DATA(
         R.string.export_import,
         R.string.settings_entry_data_desc,
-        SongSettingMarkKind.Data
+        SongSettingMarkKind.Data,
+        SettingsSectionGroup.DATA_APP
     ),
     ABOUT(
         R.string.settings_about_entry_title,
         R.string.settings_entry_about_desc,
-        SongSettingMarkKind.About
+        SongSettingMarkKind.About,
+        SettingsSectionGroup.DATA_APP
     )
 }
 
@@ -115,7 +135,7 @@ fun SettingsCategoryRow(
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 2.dp, vertical = 14.dp),
+            .padding(horizontal = 2.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SongSettingMark(

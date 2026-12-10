@@ -124,7 +124,10 @@ fun SettingsScreen(
                     snackbarHostState = snackbarHostState,
                     modifier = baseModifier
                 )
-                SettingsCategory.MILESTONE -> MilestoneSettingsContent(
+                SettingsCategory.REMINDERS -> ReminderSettingsContent(
+                    modifier = baseModifier
+                )
+                SettingsCategory.MILESTONES -> MilestoneNodesSettingsContent(
                     modifier = baseModifier
                 )
                 SettingsCategory.DATA -> DataSettingsContent(
@@ -148,19 +151,28 @@ fun SettingsCategoryList(
     Column(
         modifier = modifier
             .widthIn(max = com.example.timeapk.ui.theme.SongDesignTokens.ContentMaxWidth.dp)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Top
     ) {
         val summaries = rememberSettingsCategorySummaries()
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-        SettingsCategory.entries.forEach { category ->
-            SettingsCategoryRow(
-                category = category,
-                onClick = { onCategoryClick(category) },
-                modifier = Modifier,
-                summary = summaries[category]
+        SettingsSectionGroup.entries.forEachIndexed { groupIndex, group ->
+            val entries = SettingsCategory.entries.filter { it.group == group }
+            Text(
+                text = stringResource(group.titleRes),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 10.dp, bottom = 2.dp)
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+            entries.forEach { category ->
+                SettingsCategoryRow(
+                    category = category,
+                    onClick = { onCategoryClick(category) },
+                    modifier = Modifier,
+                    summary = summaries[category]
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
+            }
         }
     }
 }

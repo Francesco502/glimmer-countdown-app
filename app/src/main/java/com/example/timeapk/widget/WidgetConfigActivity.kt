@@ -6,26 +6,33 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,9 +44,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,9 +63,16 @@ import com.example.timeapk.LocalePreferenceMirror
 import com.example.timeapk.LocaleUtils
 import com.example.timeapk.data.LANG_ZH
 import com.example.timeapk.ui.settings.WidgetConfigEditor
+import com.example.timeapk.ui.settings.WidgetConfigPreview
+import com.example.timeapk.ui.settings.WidgetPreviewBackdropMode
+import com.example.timeapk.ui.settings.WidgetPreviewBackdropSelector
+import com.example.timeapk.ui.settings.WidgetPreviewSizeStrip
+import com.example.timeapk.ui.settings.drawSimulatedWallpaperBackdrop
 import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
+import com.example.timeapk.ui.theme.SongPalette
 import com.example.timeapk.ui.theme.TimeAPKTheme
 import kotlinx.coroutines.launch
 
@@ -73,6 +90,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setResult(Activity.RESULT_CANCELED)
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
@@ -90,6 +108,7 @@ class WidgetConfigActivity : ComponentActivity() {
             val customOnBackgroundHex by prefs.customOnBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
             val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
+            var backdropMode by rememberSaveable { mutableStateOf(WidgetPreviewBackdropMode.LIVE_WALLPAPER) }
 
             TimeAPKTheme(
                 themeMode = themeMode,
@@ -100,10 +119,14 @@ class WidgetConfigActivity : ComponentActivity() {
                 customBackgroundHex = customBackgroundHex,
                 customSurfaceHex = customSurfaceHex,
                 customPrimaryHex = customPrimaryHex,
-                customOnBackgroundHex = customOnBackgroundHex
+                customOnBackgroundHex = customOnBackgroundHex,
+                transparentStatusBar = true,
+                lightStatusBarIcons = backdropMode == WidgetPreviewBackdropMode.LIGHT_SIMULATED
             ) {
                 WidgetConfigRoute(
                     appWidgetId = appWidgetId,
+                    backdropMode = backdropMode,
+                    onBackdropModeChange = { backdropMode = it },
                     onCancel = { finish() },
                     onSaved = {
                         setResult(
@@ -118,10 +141,11 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WidgetConfigRoute(
     appWidgetId: Int,
+    backdropMode: WidgetPreviewBackdropMode = WidgetPreviewBackdropMode.LIVE_WALLPAPER,
+    onBackdropModeChange: (WidgetPreviewBackdropMode) -> Unit = {},
     onCancel: () -> Unit,
     onSaved: () -> Unit
 ) {
@@ -151,129 +175,265 @@ internal fun WidgetConfigRoute(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.widget_config_title),
-                        style = MaterialTheme.typography.titleLarge
+    val onSaveClick: () -> Unit = {
+        if (configLoaded && !isSaving) {
+            isSaving = true
+            saveFailed = false
+            scope.launch {
+                try {
+                    repository.setConfigForWidget(appWidgetId, config)
+                    CountdownAppWidgetProvider.refreshWidgetAndAwait(context, appWidgetId)
+                    onSaved()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    saveFailed = true
+                } finally {
+                    isSaving = false
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = isSaving) { }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                when (backdropMode) {
+                    WidgetPreviewBackdropMode.LIGHT_SIMULATED -> drawSimulatedWallpaperBackdrop(false)
+                    WidgetPreviewBackdropMode.DARK_SIMULATED -> drawSimulatedWallpaperBackdrop(true)
+                    else -> drawRect(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent),
+                            endY = 260f
+                        )
                     )
-                },
-                navigationIcon = {
+                }
+            }
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Fixed top preview floating over real or simulated wallpaper
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.42f)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                WidgetConfigStageTopBar(
+                    title = stringResource(R.string.widget_config_title),
+                    backEnabled = !isSaving,
+                    onBackClick = onCancel
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (configLoaded) {
+                        WidgetConfigPreview(
+                            config = config,
+                            backdropMode = WidgetPreviewBackdropMode.LIVE_WALLPAPER,
+                            maxPreviewHeight = 196.dp
+                        )
+                    } else if (!loadFailed) {
+                        CircularProgressIndicator(color = Color.White)
+                    }
+                }
+                if (configLoaded) {
+                    WidgetPreviewBackdropSelector(
+                        selected = backdropMode,
+                        includeLiveOption = true,
+                        onSelected = onBackdropModeChange,
+                        translucentChrome = true,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                    WidgetPreviewSizeStrip(
+                        widthCells = config.widthCells,
+                        heightCells = config.heightCells,
+                        onSizeSelected = { w, h ->
+                            if (!isSaving) {
+                                config = config.copy(widthCells = w, heightCells = h).sanitize()
+                                saveFailed = false
+                            }
+                        },
+                        translucentChrome = true,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+            }
+
+            // Bottom drawer-style configuration panel
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.58f),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = MaterialTheme.colorScheme.background,
+                shadowElevation = 8.dp
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
-                            .padding(start = 4.dp)
-                            .clickable(onClick = onCancel)
-                            .padding(12.dp),
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        SongLineIcon(
-                            kind = SongLineIconKind.Back,
-                            contentDescription = stringResource(R.string.nav_back),
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    RoundedCornerShape(2.dp)
+                                )
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground
-                )
-            )
-        },
-        bottomBar = {
-            WidgetConfigSaveBar(
-                enabled = configLoaded && !isSaving,
-                isSaving = isSaving,
-                onSaveClick = {
-                    if (configLoaded && !isSaving) {
-                        isSaving = true
-                        saveFailed = false
-                        scope.launch {
-                            try {
-                                repository.setConfigForWidget(appWidgetId, config)
-                                CountdownAppWidgetProvider.refreshWidgetAndAwait(context, appWidgetId)
-                                onSaved()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                saveFailed = true
-                            } finally {
-                                isSaving = false
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 6.dp)
+                    ) {
+                        if (loadFailed) {
+                            Text(
+                                text = stringResource(R.string.widget_load_failed),
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { loadAttempt += 1 }
+                                    .padding(vertical = 16.dp)
+                            )
+                        } else if (!configLoaded || isSaving) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
                             }
+                        } else {
+                            if (saveFailed) {
+                                Text(
+                                    text = stringResource(R.string.widget_save_failed),
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(bottom = 12.dp)
+                                )
+                            }
+                            WidgetConfigEditor(
+                                config = config,
+                                showPreview = false,
+                                onConfigChange = {
+                                    if (!isSaving) {
+                                        config = it
+                                        saveFailed = false
+                                    }
+                                }
+                            )
                         }
                     }
-                }
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-        ) {
-            if (loadFailed) {
-                Text(
-                    text = stringResource(R.string.widget_load_failed),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.clickable(role = Role.Button) { loadAttempt += 1 }.padding(vertical = 16.dp)
-                )
-            } else if (!configLoaded || isSaving) {
-                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                if (saveFailed) {
-                    Text(
-                        text = stringResource(R.string.widget_save_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(bottom = 16.dp)
+                    WidgetConfigSaveBar(
+                        enabled = configLoaded && !isSaving,
+                        isSaving = isSaving,
+                        onSaveClick = onSaveClick
                     )
                 }
-                WidgetConfigEditor(
-                    config = config,
-                    onConfigChange = {
-                        if (!isSaving) {
-                            config = it
-                            saveFailed = false
-                        }
-                    }
-                )
             }
         }
     }
 }
 
 @Composable
-private fun WidgetConfigSaveBar(enabled: Boolean, isSaving: Boolean, onSaveClick: () -> Unit) {
-    val saveLabel = stringResource(R.string.widget_config_save)
+internal fun WidgetConfigStageTopBar(
+    title: String,
+    backEnabled: Boolean,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        val backDesc = stringResource(R.string.nav_back)
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .background(Color.Black.copy(alpha = 0.34f), RoundedCornerShape(24.dp))
+                .clickable(enabled = backEnabled, role = Role.Button, onClick = onBackClick)
+                .semantics { contentDescription = backDesc },
+            contentAlignment = Alignment.Center
+        ) {
+            SongLineIcon(
+                kind = SongLineIconKind.Back,
+                contentDescription = null,
+                tint = Color.White
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        )
+        Spacer(modifier = Modifier.width(48.dp))
+    }
+}
+
+@Composable
+internal fun WidgetConfigSaveBar(
+    enabled: Boolean,
+    isSaving: Boolean,
+    onSaveClick: () -> Unit,
+    label: String = stringResource(R.string.widget_config_save)
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
-        Box(
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f))
+        Surface(
+            onClick = onSaveClick,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled, onClick = onSaveClick)
-                .semantics { role = Role.Button; contentDescription = saveLabel }
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .heightIn(min = 48.dp)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = label
+                },
+            shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f)
         ) {
-            if (isSaving) {
-                CircularProgressIndicator(modifier = Modifier.padding(2.dp))
-            } else {
-                Text(
-                    text = stringResource(R.string.widget_config_save),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .size(22.dp),
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         }
     }

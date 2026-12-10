@@ -53,6 +53,7 @@ import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.CATEGORY_NAME_MAX_LENGTH
 import com.example.timeapk.data.Category
+import com.example.timeapk.data.DEFAULT_MILESTONE_DAYS
 import com.example.timeapk.data.LANG_EN
 import com.example.timeapk.data.normalizeCategoryName
 import com.example.timeapk.ui.common.CategoryColorChoices
@@ -84,8 +85,10 @@ internal fun rememberSettingsCategorySummaries(): Map<SettingsCategory, String> 
     val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = 4)
     val dynamicColor by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val languageMode by prefs.languageModeFlow.collectAsStateWithLifecycle(initialValue = 0)
-    val homeMode by prefs.homeDisplayModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val homeDensityMode by prefs.homeDensityModeFlow.collectAsStateWithLifecycle(initialValue = 1)
     val defaultRemind by prefs.defaultEventRemindEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    val showMilestone by prefs.showMilestoneFlow.collectAsStateWithLifecycle(initialValue = true)
+    val customMilestones by prefs.customMilestonesFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_MILESTONE_DAYS)
     val customCategories = LocalCustomCategories.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var widgetCount by remember { mutableIntStateOf(0) }
@@ -109,13 +112,7 @@ internal fun rememberSettingsCategorySummaries(): Map<SettingsCategory, String> 
     ).joinToString(" · ")
     val display = listOf(
         stringResource(if (languageMode == LANG_EN) R.string.language_en else R.string.language_zh),
-        stringResource(
-            when (homeMode) {
-                1 -> R.string.display_mode_list
-                2 -> R.string.display_mode_calendar
-                else -> R.string.display_mode_card
-            }
-        )
+        stringResource(if (homeDensityMode == 0) R.string.home_density_compact else R.string.home_density_detailed)
     ).joinToString(" · ")
     return mapOf(
         SettingsCategory.APPEARANCE to appearance,
@@ -130,9 +127,14 @@ internal fun rememberSettingsCategorySummaries(): Map<SettingsCategory, String> 
         } else {
             pluralStringResource(R.plurals.settings_categories_summary_count, customCategories.size, customCategories.size)
         },
-        SettingsCategory.MILESTONE to stringResource(
+        SettingsCategory.REMINDERS to stringResource(
             if (defaultRemind) R.string.settings_reminder_summary_on else R.string.settings_reminder_summary_off
         ),
+        SettingsCategory.MILESTONES to if (showMilestone) {
+            pluralStringResource(R.plurals.settings_milestone_nodes_summary_on, customMilestones.size, customMilestones.size)
+        } else {
+            stringResource(R.string.settings_milestone_nodes_summary_off)
+        },
         SettingsCategory.DATA to stringResource(R.string.settings_data_summary),
         SettingsCategory.ABOUT to if (update != null) {
             stringResource(R.string.update_banner_title, update.versionName.orEmpty())
