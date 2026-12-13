@@ -20,8 +20,8 @@ import org.junit.runner.RunWith
 class LogoThemeTest {
     @Test
     fun launcherAndSplashRenderApprovedColorsInBothSystemModes() {
-        verifyPalette(Configuration.UI_MODE_NIGHT_NO, "#F5F4F2", "#1F251F", "#7CA4A0")
-        verifyPalette(Configuration.UI_MODE_NIGHT_YES, "#1C211F", "#ECEBE5", "#95B6B0")
+        verifyPalette(Configuration.UI_MODE_NIGHT_NO, "#F6F3EB", "#1F251F", "#7CA4A0")
+        verifyPalette(Configuration.UI_MODE_NIGHT_YES, "#1B2220", "#ECEBE5", "#95B6B0")
     }
 
     private fun verifyPalette(nightMode: Int, paper: String, ink: String, celadon: String) {
