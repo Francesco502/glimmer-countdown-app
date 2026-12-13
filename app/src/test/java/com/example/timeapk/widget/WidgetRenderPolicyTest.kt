@@ -118,8 +118,8 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_transparent, transparent.backgroundResId)
-        assertEquals(0xFFEDE8DD.toInt(), transparent.primaryTextColor)
-        assertEquals(0xFFC8BBAA.toInt(), transparent.secondaryTextColor)
+        assertEquals(0xFFEEECE3.toInt(), transparent.primaryTextColor)
+        assertEquals(0xFFBAC7BD.toInt(), transparent.secondaryTextColor)
     }
 
     @Test
@@ -133,8 +133,8 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_solid, solid.backgroundResId)
-        assertEquals(0xFF1F1F1F.toInt(), solid.primaryTextColor)
-        assertEquals(0xFFAF4E31.toInt(), solid.accentTextColor)
+        assertEquals(0xFF242E2A.toInt(), solid.primaryTextColor)
+        assertEquals(0xFFA3462A.toInt(), solid.accentTextColor)
     }
 
     @Test
@@ -149,9 +149,9 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_transparent, transparent.backgroundResId)
-        assertEquals(0xFFEDE8DD.toInt(), transparent.primaryTextColor)
-        assertEquals(0xFFC8BBAA.toInt(), transparent.secondaryTextColor)
-        assertEquals(0xFFF6D9A6.toInt(), transparent.accentTextColor)
+        assertEquals(0xFFEEECE3.toInt(), transparent.primaryTextColor)
+        assertEquals(0xFFBAC7BD.toInt(), transparent.secondaryTextColor)
+        assertEquals(0xFFE29881.toInt(), transparent.accentTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_dark, transparent.itemLayoutResId)
     }
 
@@ -167,9 +167,9 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_transparent, transparent.backgroundResId)
-        assertEquals(0xFF1F1F1F.toInt(), transparent.primaryTextColor)
-        assertEquals(0xFF6A6256.toInt(), transparent.secondaryTextColor)
-        assertEquals(0xFFAF4E31.toInt(), transparent.accentTextColor)
+        assertEquals(0xFF242E2A.toInt(), transparent.primaryTextColor)
+        assertEquals(0xFF59635D.toInt(), transparent.secondaryTextColor)
+        assertEquals(0xFFA3462A.toInt(), transparent.accentTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_light, transparent.itemLayoutResId)
     }
 
@@ -220,9 +220,9 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_translucent_25, glass.backgroundResId)
-        assertEquals(0xFFEDE8DD.toInt(), glass.primaryTextColor)
-        assertEquals(0xFFC8BBAA.toInt(), glass.secondaryTextColor)
-        assertEquals(0xFFF6D9A6.toInt(), glass.accentTextColor)
+        assertEquals(0xFFEEECE3.toInt(), glass.primaryTextColor)
+        assertEquals(0xFFBAC7BD.toInt(), glass.secondaryTextColor)
+        assertEquals(0xFFE29881.toInt(), glass.accentTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_dark, glass.itemLayoutResId)
     }
 
@@ -255,8 +255,8 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_translucent_25, glass.backgroundResId)
-        assertEquals(0xFFEDE8DD.toInt(), glass.primaryTextColor)
-        assertEquals(0xFFF6D9A6.toInt(), glass.accentTextColor)
+        assertEquals(0xFFEEECE3.toInt(), glass.primaryTextColor)
+        assertEquals(0xFFE29881.toInt(), glass.accentTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_dark, glass.itemLayoutResId)
     }
 
@@ -333,7 +333,7 @@ class WidgetRenderPolicyTest {
             ),
             theme = WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
         )
-        assertEquals(0xFFEDE8DD.toInt(), lightOnMilky.primaryTextColor)
+        assertEquals(0xFFEEECE3.toInt(), lightOnMilky.primaryTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_dark, lightOnMilky.itemLayoutResId)
 
         val darkOnDeep = WidgetRenderPolicy.resolve(
@@ -373,9 +373,9 @@ class WidgetRenderPolicyTest {
             val manualDark = WidgetRenderPolicy.resolve(config.copy(contrastMode = CONTRAST_DARK_TEXT), theme)
             val manualLight = WidgetRenderPolicy.resolve(config.copy(contrastMode = CONTRAST_LIGHT_TEXT), theme)
 
-            assertEquals(0xFF1F1F1F.toInt(), manualDark.primaryTextColor)
-            assertEquals(0xFF6A6256.toInt(), manualDark.secondaryTextColor)
-            assertEquals(0xFFAF4E31.toInt(), manualDark.accentTextColor)
+            assertEquals(0xFF242E2A.toInt(), manualDark.primaryTextColor)
+            assertEquals(0xFF59635D.toInt(), manualDark.secondaryTextColor)
+            assertEquals(0xFFA3462A.toInt(), manualDark.accentTextColor)
             assertFalse(manualDark.useThemeTextColors)
             assertEquals(automatic.primaryTextColor, manualLight.primaryTextColor)
             assertEquals(automatic.backgroundResId, manualDark.backgroundResId)
@@ -393,7 +393,7 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_celadon, celadon.backgroundResId)
-        assertEquals(0xFF1F1F1F.toInt(), celadon.primaryTextColor)
+        assertEquals(0xFF242E2A.toInt(), celadon.primaryTextColor)
     }
 
     @Test

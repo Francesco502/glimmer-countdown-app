@@ -28,12 +28,14 @@ private val DarkColorScheme = darkColorScheme(
     background = SongDarkBackground,
     surface = SongDarkSurface,
     surfaceVariant = SongDarkSurfaceVariant,
-    onPrimary = Color(0xFF1F1F1F), // 更柔和的墨色
-    onSecondary = Color.White,
+    onPrimary = SongDarkOnPrimary,
+    onSecondary = Color(0xFF1B2220),
     onTertiary = Color.White,
     onBackground = SongDarkTextOnBG,
     onSurface = SongDarkTextOnSurface,
     onSurfaceVariant = SongDarkTextSecondary,
+    error = SongDarkError,
+    onError = SongDarkOnError,
     outline = SongDarkTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
 )
 
@@ -50,6 +52,8 @@ private val LightColorScheme = lightColorScheme(
     onBackground = SongLightTextOnBG,
     onSurface = SongLightTextOnSurface,
     onSurfaceVariant = SongLightTextSecondary,
+    error = SongLightError,
+    onError = SongLightOnError,
     outline = SongLightTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
 )
 
@@ -196,11 +200,11 @@ fun TimeAPKTheme(
 
     val songShapes = remember {
         Shapes(
-            extraSmall = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-            small = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-            medium = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-            large = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
-            extraLarge = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
+            extraSmall = RoundedCornerShape(SongDesignTokens.RadiusXs.dp),
+            small = RoundedCornerShape(SongDesignTokens.RadiusSm.dp),
+            medium = RoundedCornerShape(SongDesignTokens.RadiusMd.dp),
+            large = RoundedCornerShape(SongDesignTokens.RadiusLg.dp),
+            extraLarge = RoundedCornerShape(SongDesignTokens.RadiusLg.dp)
         )
     }
     val typography = remember(fontPreset, baseFontScale) {

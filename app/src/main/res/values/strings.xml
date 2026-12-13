@@ -241,6 +241,8 @@
     <string name="font_serif_desc"></string>
     <string name="font_noto_serif_sc">思源宋体</string>
     <string name="font_noto_serif_sc_desc"></string>
+    <string name="font_song_title_sans_body">宋题黑文</string>
+    <string name="font_song_title_sans_body_desc">标题与倒数数字用宋体，正文用系统无衬线</string>
     <string name="font_system_sans">系统黑体</string>
     <string name="font_system_sans_desc"></string>
     <string name="font_zcool_xiaowei">站酷小薇</string>
@@ -510,6 +512,8 @@
     <string name="about_licenses">开源许可</string>
     <string name="about_licenses_fonts">应用内置字体基于 Noto Serif SC / 站酷小薇体修改，SIL OFL 1.1</string>
     <string name="about_licenses_close">关闭</string>
+    <string name="about_tagline">重要日子的纸笺与提醒</string>
+    <string name="about_family_signature">拾光 · 芽语 系列作品</string>
     <!-- 4.2 reminders -->
     <string name="notification_text_today">今天</string>
     <string name="notification_text_join_format">%1$s · %2$s</string>

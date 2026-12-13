@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 深色启动页背景：与深色纸色一致，避免冷启动白闪 -->
-    <color name="logo_background">#1C211F</color>
+    <color name="logo_background">#1B2220</color>
     <color name="logo_ink">#ECEBE5</color>
     <color name="logo_celadon">#95B6B0</color>
-    <color name="widget_surface_color">#FF1C1C1E</color>
+    <color name="widget_surface_color">#FF242E29</color>
     <color name="widget_surface_highlight_color">#00FFFFFF</color>
     <color name="widget_surface_highlight_fade_color">#00FFFFFF</color>
-    <color name="widget_stroke_color">#40EDE8DD</color>
-    <color name="widget_text_primary_color">#FFEDE8DD</color>
-    <color name="widget_text_secondary_color">#FFC8BBAA</color>
-    <color name="widget_text_accent_color">#FFF6D9A6</color>
+    <color name="widget_stroke_color">#FF45524A</color>
+    <color name="widget_text_primary_color">#FFEEECE3</color>
+    <color name="widget_text_secondary_color">#FFBAC7BD</color>
+    <color name="widget_text_accent_color">#FFE29881</color>
 </resources>

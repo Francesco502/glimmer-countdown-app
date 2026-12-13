@@ -38,9 +38,9 @@ internal data class WidgetRenderStyle(
 }
 
 internal object WidgetRenderPolicy {
-    private const val InkText = 0xFF1F1F1F.toInt()
-    private const val InkSecondary = 0xFF6A6256.toInt()
-    private const val SealAccent = 0xFFAF4E31.toInt()
+    private const val InkText = 0xFF242E2A.toInt()
+    private const val InkSecondary = 0xFF59635D.toInt()
+    private const val SealAccent = 0xFFA3462A.toInt()
     private const val NativeGlassText = 0xFF202124.toInt()
     private const val NativeGlassSecondary = 0xCC202124.toInt()
     private const val NativeGlassAccent = 0xFFB45A4E.toInt()
@@ -50,8 +50,9 @@ internal object WidgetRenderPolicy {
     private const val PaperText = 0xFFFFFBF5.toInt()
     private const val PaperSecondary = 0xFFEEDFD2.toInt()
     private const val GoldAccent = 0xFFF6D9A6.toInt()
-    private const val DarkText = 0xFFEDE8DD.toInt()
-    private const val DarkSecondary = 0xFFC8BBAA.toInt()
+    private const val DarkText = 0xFFEEECE3.toInt()
+    private const val DarkSecondary = 0xFFBAC7BD.toInt()
+    private const val DarkAccent = 0xFFE29881.toInt()
     private const val MAX_LIQUID_GLASS_BODY_ALPHA = 112
 
     fun resolve(config: WidgetConfig, theme: WidgetThemeSnapshot): WidgetRenderStyle {
@@ -247,7 +248,7 @@ internal object WidgetRenderPolicy {
             useLightText -> WidgetTextColors(
                 primary = DarkText,
                 secondary = DarkSecondary,
-                accent = GoldAccent
+                accent = DarkAccent
             )
             else -> WidgetTextColors(
                 primary = InkText,

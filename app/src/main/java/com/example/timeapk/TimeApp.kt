@@ -186,11 +186,11 @@ fun TimeApp(
                 },
                 popEnterTransition = {
                     fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) +
-                        slideInVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { it / 5 }
+                        slideInVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { -it / 5 }
                 },
                 popExitTransition = {
                     fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) +
-                        slideOutVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { -it / 5 }
+                        slideOutVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { it / 5 }
                 }
             ) {
                 composable(Routes.Home) {

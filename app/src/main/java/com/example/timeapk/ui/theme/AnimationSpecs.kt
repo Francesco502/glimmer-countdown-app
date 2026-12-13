@@ -13,8 +13,8 @@ object AnimationSpecs {
     const val DurationMicroMs = SongDesignTokens.MotionFastMs
     const val DurationSmallMs = SongDesignTokens.MotionNormalMs
     const val DurationMediumMs = SongDesignTokens.MotionSlowMs
-    const val DurationHandscrollMs = 420
-    const val DurationMistMs = 360
+    const val DurationHandscrollMs = 260
+    const val DurationMistMs = 240
 
     @Volatile
     private var reducedMotionEnabled: Boolean = false

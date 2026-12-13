@@ -1,5 +1,8 @@
 package com.example.timeapk.ui.theme
 
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -7,11 +10,23 @@ import java.io.File
 class SongTypographyTest {
     @Test
     fun songThinSerifPreset_usesNonNegativeLetterSpacingForDisplayText() {
-        val typography = typographyForFontPreset(preset = 4, baseScale = 1f)
+        val typography = typographyForFontPreset(preset = FONT_PRESET_NOTO_SERIF_SC, baseScale = 1f)
 
         assertTrue(typography.displayLarge.letterSpacing.value >= 0f)
         assertTrue(typography.displayMedium.letterSpacing.value >= 0f)
         assertTrue(typography.displaySmall.letterSpacing.value >= 0f)
+        assertEquals(FontWeight.Normal, typography.bodyLarge.fontWeight)
+        assertEquals("tnum", typography.displayLarge.fontFeatureSettings)
+        assertEquals("tnum", typography.displaySmall.fontFeatureSettings)
+    }
+
+    @Test
+    fun songTitleSansBodyPreset_combinesSerifHeadingsAndSansBody() {
+        val typography = typographyForFontPreset(preset = FONT_PRESET_SONG_TITLE_SANS_BODY, baseScale = 1f)
+
+        assertEquals(FontFamily.SansSerif, typography.bodyLarge.fontFamily)
+        assertEquals(FontWeight.Normal, typography.bodyLarge.fontWeight)
+        assertEquals("tnum", typography.displayLarge.fontFeatureSettings)
     }
 
     @Test
@@ -24,9 +39,11 @@ class SongTypographyTest {
         assertTrue(source.contains("FontVariation.weight("))
         assertTrue(source.contains("FontFamily.SansSerif"))
         assertTrue(source.contains("FONT_PRESET_NOTO_SERIF_SC"))
+        assertTrue(source.contains("FONT_PRESET_SONG_TITLE_SANS_BODY"))
         assertTrue(source.contains("FONT_PRESET_SYSTEM_SANS"))
         assertTrue(source.contains("FONT_PRESET_ZCOOL_XIAOWEI"))
         assertTrue(presetSource.contains("FONT_PRESET_SYSTEM_SANS"))
+        assertTrue(presetSource.contains("FONT_PRESET_SONG_TITLE_SANS_BODY"))
     }
 
     private fun readSource(relative: String): String {

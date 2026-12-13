@@ -2,5 +2,5 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="?attr/widgetBackgroundRadius" />
-    <solid android:color="#F21C1C1E" />
+    <solid android:color="#F2242E29" />
 </shape>

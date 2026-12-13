@@ -57,10 +57,22 @@ class ColorContrastGuardrailTest {
             surface = SongDarkSurface,
             onSurface = SongDarkTextOnSurface,
             primary = SongDarkPrimary,
-            onPrimary = Color(0xFF101012)
+            onPrimary = SongDarkOnPrimary
         )
         assertTrue(audit.isPass)
         assertTrue(audit.minRatio >= ColorContrastGuardrail.AaNormalText)
+        assertTrue(
+            ColorContrastGuardrail.contrastRatio(SongDarkError, SongDarkBackground) >=
+                ColorContrastGuardrail.AaNormalText
+        )
+        assertTrue(
+            ColorContrastGuardrail.contrastRatio(SongDarkOnError, SongDarkError) >=
+                ColorContrastGuardrail.AaNormalText
+        )
+        assertTrue(
+            ColorContrastGuardrail.contrastRatio(SongLightOnError, SongLightError) >=
+                ColorContrastGuardrail.AaNormalText
+        )
     }
 
     @Test

@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -63,13 +64,19 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun SongPaperSurface(
     modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.small,
     backgroundColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong),
     content: @Composable () -> Unit
 ) {
+    val textureAlpha = if (backgroundColor.luminance() < 0.5f) {
+        SongDesignTokens.PaperTextureAlphaDark
+    } else {
+        SongDesignTokens.PaperTextureAlpha
+    }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+        shape = shape,
         color = backgroundColor,
         border = BorderStroke(SongDesignTokens.BorderWidth.dp, borderColor),
         shadowElevation = 0.dp
@@ -77,7 +84,7 @@ fun SongPaperSurface(
         Box {
             SongPaperTextureOverlay(
                 modifier = Modifier.matchParentSize(),
-                paperTextureAlpha = SongDesignTokens.PaperTextureAlpha
+                paperTextureAlpha = textureAlpha
             )
             content()
         }

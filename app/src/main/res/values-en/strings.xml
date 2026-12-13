@@ -273,6 +273,8 @@
     <string name="font_serif_desc"></string>
     <string name="font_noto_serif_sc">Noto Serif SC</string>
     <string name="font_noto_serif_sc_desc"></string>
+    <string name="font_song_title_sans_body">Serif Titles + Sans Body</string>
+    <string name="font_song_title_sans_body_desc">Serif headings and numerals, system sans body</string>
     <string name="font_system_sans">System sans</string>
     <string name="font_system_sans_desc"></string>
     <string name="font_zcool_xiaowei">ZCOOL XiaoWei</string>
@@ -562,6 +564,8 @@
     <string name="about_licenses">Open source licenses</string>
     <string name="about_licenses_fonts">Bundled fonts are modified from Noto Serif SC / ZCOOL XiaoWei, SIL OFL 1.1</string>
     <string name="about_licenses_close">Close</string>
+    <string name="about_tagline">Paper notes &amp; reminders for days that matter</string>
+    <string name="about_family_signature">Glimmer · Sproutly Series</string>
     <!-- 4.2 reminders -->
     <string name="notification_text_today">Today</string>
     <string name="notification_text_join_format">%1$s · %2$s</string>

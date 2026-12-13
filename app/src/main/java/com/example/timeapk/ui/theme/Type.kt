@@ -37,9 +37,11 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
     val scale = baseScale.coerceIn(SongDesignTokens.BaseFontScaleMin, SongDesignTokens.BaseFontScaleMax)
     val sanitizedPreset = sanitizeFontPreset(preset)
     val isSongThinSerif = sanitizedPreset == FONT_PRESET_NOTO_SERIF_SC
+    val isSongTitleSansBody = sanitizedPreset == FONT_PRESET_SONG_TITLE_SANS_BODY
     val isDisplaySerif = sanitizedPreset == FONT_PRESET_ZCOOL_XIAOWEI
     val bodyFamily = when (sanitizedPreset) {
         FONT_PRESET_NOTO_SERIF_SC -> SongSerifFontFamily
+        FONT_PRESET_SONG_TITLE_SANS_BODY -> FontFamily.SansSerif
         FONT_PRESET_SYSTEM_SANS -> FontFamily.SansSerif
         FONT_PRESET_ZCOOL_XIAOWEI -> SongSerifFontFamily
         FONT_PRESET_SYSTEM_SERIF -> FontFamily.Serif
@@ -47,6 +49,7 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
     }
     val displayFamily = when (sanitizedPreset) {
         FONT_PRESET_NOTO_SERIF_SC -> SongSerifFontFamily
+        FONT_PRESET_SONG_TITLE_SANS_BODY -> SongSerifFontFamily
         FONT_PRESET_SYSTEM_SANS -> FontFamily.SansSerif
         FONT_PRESET_ZCOOL_XIAOWEI -> ZcoolXiaoWeiFontFamily
         FONT_PRESET_SYSTEM_SERIF -> FontFamily.Serif
@@ -54,6 +57,7 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
     }
     val numbersFamily = when (sanitizedPreset) {
         FONT_PRESET_NOTO_SERIF_SC -> SongSerifFontFamily
+        FONT_PRESET_SONG_TITLE_SANS_BODY -> SongSerifFontFamily
         FONT_PRESET_SYSTEM_SANS -> FontFamily.SansSerif
         FONT_PRESET_ZCOOL_XIAOWEI -> SongSerifFontFamily
         FONT_PRESET_SYSTEM_SERIF -> FontFamily.Serif
@@ -61,13 +65,21 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
     }
 
     val displayWeight = when {
-        isSongThinSerif -> FontWeight.Light
+        isSongThinSerif || isSongTitleSansBody -> FontWeight.Light
         isDisplaySerif -> FontWeight.Normal
         else -> FontWeight.SemiBold
     }
-    val titleWeight = if (isSongThinSerif || isDisplaySerif) FontWeight.Normal else FontWeight.Medium
-    val bodyWeight = if (isSongThinSerif) FontWeight.Light else FontWeight.Normal
-    val labelWeight = if (isSongThinSerif || isDisplaySerif) FontWeight.Normal else FontWeight.Medium
+    val titleWeight = if (isSongThinSerif || isSongTitleSansBody || isDisplaySerif) {
+        FontWeight.Normal
+    } else {
+        FontWeight.Medium
+    }
+    val bodyWeight = FontWeight.Normal
+    val labelWeight = when {
+        isSongThinSerif || isDisplaySerif -> FontWeight.Normal
+        isSongTitleSansBody -> FontWeight.Medium
+        else -> FontWeight.Medium
+    }
 
     return Typography(
         displayLarge = TextStyle(
@@ -75,21 +87,24 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = displayWeight,
             fontSize = scaleSp(36, scale),
             lineHeight = scaleSp(44, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+            fontFeatureSettings = "tnum"
         ),
         displayMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = displayWeight,
             fontSize = scaleSp(32, scale),
             lineHeight = scaleSp(40, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+            fontFeatureSettings = "tnum"
         ),
         displaySmall = TextStyle(
             fontFamily = numbersFamily,
             fontWeight = displayWeight,
             fontSize = scaleSp(28, scale),
             lineHeight = scaleSp(36, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+            fontFeatureSettings = "tnum"
         ),
         headlineLarge = TextStyle(
             fontFamily = displayFamily,

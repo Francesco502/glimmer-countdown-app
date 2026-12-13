@@ -48,6 +48,7 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.timeapk.ui.common.categoryColor
 import com.example.timeapk.ui.theme.FONT_PRESET_DEFAULT
 import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.FONT_PRESET_SONG_TITLE_SANS_BODY
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SANS
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SERIF
 import com.example.timeapk.ui.theme.FONT_PRESET_ZCOOL_XIAOWEI
@@ -251,7 +252,8 @@ fun DetailScreen(
                     FONT_PRESET_SYSTEM_SERIF -> android.graphics.Typeface.SERIF
                     FONT_PRESET_SYSTEM_SANS -> android.graphics.Typeface.SANS_SERIF
                     FONT_PRESET_ZCOOL_XIAOWEI -> ResourcesCompat.getFont(context, R.font.glimmer_xiaowei_regular)
-                    FONT_PRESET_NOTO_SERIF_SC -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
+                    FONT_PRESET_NOTO_SERIF_SC,
+                    FONT_PRESET_SONG_TITLE_SANS_BODY -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
                     else -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
                 }
                 ShareCardAssets(backgroundImage = background, typeface = typeface)

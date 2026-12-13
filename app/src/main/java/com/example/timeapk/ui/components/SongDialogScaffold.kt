@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +66,7 @@ fun SongDialogScaffold(
                         .fillMaxWidth()
                         .widthIn(max = 420.dp)
                         .heightIn(max = maxHeight * 0.8f),
+                    shape = MaterialTheme.shapes.large,
                     // Opaque: a translucent dialog lets the page underneath show through.
                     backgroundColor = MaterialTheme.colorScheme.surface,
                     borderColor = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
@@ -111,21 +114,47 @@ fun SongDialogButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    destructive: Boolean = false
+    destructive: Boolean = false,
+    emphasized: Boolean = false
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-    ) {
-        Text(
-            text = text,
-            color = if (destructive) {
-                MaterialTheme.colorScheme.error
-            } else {
-                Color.Unspecified
-            }
-        )
+    if (emphasized) {
+        val container = if (destructive) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+        val content = if (destructive) {
+            MaterialTheme.colorScheme.onError
+        } else {
+            MaterialTheme.colorScheme.onPrimary
+        }
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+            shape = MaterialTheme.shapes.small,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = container,
+                contentColor = content
+            )
+        ) {
+            Text(text = text)
+        }
+    } else {
+        TextButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier
+        ) {
+            Text(
+                text = text,
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    Color.Unspecified
+                }
+            )
+        }
     }
 }
 
@@ -155,12 +184,13 @@ fun SongConfirmDialog(
         },
         buttons = {
             SongDialogButton(text = dismissText, onClick = onDismiss)
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             SongDialogButton(
                 text = confirmText,
                 onClick = onConfirm,
                 enabled = confirmEnabled,
-                destructive = destructiveConfirm
+                destructive = destructiveConfirm,
+                emphasized = true
             )
         }
     )

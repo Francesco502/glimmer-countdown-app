@@ -29,6 +29,7 @@ import com.example.timeapk.ui.common.SongMiniPreviewSurface
 import com.example.timeapk.ui.theme.ColorContrastGuardrail
 import com.example.timeapk.ui.theme.FONT_PRESET_DEFAULT
 import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.FONT_PRESET_SONG_TITLE_SANS_BODY
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SANS
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SERIF
 import com.example.timeapk.ui.theme.FONT_PRESET_ZCOOL_XIAOWEI
@@ -455,6 +456,7 @@ internal fun fontPresetTitle(preset: Int): String {
     return stringResource(
         when (preset) {
             FONT_PRESET_NOTO_SERIF_SC -> R.string.font_noto_serif_sc
+            FONT_PRESET_SONG_TITLE_SANS_BODY -> R.string.font_song_title_sans_body
             FONT_PRESET_SYSTEM_SANS -> R.string.font_system_sans
             FONT_PRESET_ZCOOL_XIAOWEI -> R.string.font_zcool_xiaowei
             FONT_PRESET_SYSTEM_SERIF -> R.string.font_serif
@@ -469,6 +471,7 @@ private fun fontPresetDescription(preset: Int): String {
     return stringResource(
         when (preset) {
             FONT_PRESET_NOTO_SERIF_SC -> R.string.font_noto_serif_sc_desc
+            FONT_PRESET_SONG_TITLE_SANS_BODY -> R.string.font_song_title_sans_body_desc
             FONT_PRESET_SYSTEM_SANS -> R.string.font_system_sans_desc
             FONT_PRESET_ZCOOL_XIAOWEI -> R.string.font_zcool_xiaowei_desc
             FONT_PRESET_SYSTEM_SERIF -> R.string.font_serif_desc

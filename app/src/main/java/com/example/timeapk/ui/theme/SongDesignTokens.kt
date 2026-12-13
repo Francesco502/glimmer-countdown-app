@@ -45,6 +45,7 @@ object SongDesignTokens {
     // 4.3.2 纸笺 / 账页 / 历书层级令牌。
     /** 纸纹透明度：0.02 在浅色纸面上几乎不可见，0.035 才能读出纸张质感。 */
     const val PaperTextureAlpha = 0.035f
+    const val PaperTextureAlphaDark = 0.024f
 
     /** 墨线宽度：列表分隔线与月历行栏线共用。 */
     const val RuleLineWidth = 0.36f
@@ -69,22 +70,22 @@ object SongDesignTokens {
 }
 
 object SongPalette {
-    val Paper = Color(0xFFF5F3ED)
-    val PaperWarm = Color(0xFFFFFBF5)
-    val PaperMuted = Color(0xFFF2EDE3)
-    val PaperDeep = Color(0xFFEDE8DD)
-    val Ink = Color(0xFF1F1F1F)
-    val InkMuted = Color(0xFF6A6256)
-    val InkSoft = Color(0x331F1F1F)
-    val Seal = Color(0xFFAF4E31)
-    val SealDark = Color(0xFF86351C)
+    val Paper = Color(0xFFF6F3EB)
+    val PaperWarm = Color(0xFFFFFCF5)
+    val PaperMuted = Color(0xFFF1EEE6)
+    val PaperDeep = Color(0xFFECEAE2)
+    val Ink = Color(0xFF242E2A)
+    val InkMuted = Color(0xFF59635D)
+    val InkSoft = Color(0x33242E2A)
+    val Seal = Color(0xFFA3462A)
+    val SealDark = Color(0xFF7D321B)
     val SealOnDark = Color(0xFFE29881)
-    val Celadon = Color(0xFF457080)
+    val Celadon = Color(0xFF3E6675)
     val CeladonOnDark = Color(0xFF9ABFC5)
     val CeladonWash = Color(0xFFE8EEE6)
     val Jade = Color(0xFF5B8E79)
     val Gold = Color(0xFFAC8F62)
-    val DarkPaper = Color(0xFF1C1C1E)
-    val DarkPaperVariant = Color(0xFF27272B)
-    val DarkInk = Color(0xFFEDE8DD)
+    val DarkPaper = Color(0xFF242E29)
+    val DarkPaperVariant = Color(0xFF2E3833)
+    val DarkInk = Color(0xFFEEECE3)
 }
