@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.graphics.drawable.toBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.timeapk.R
@@ -85,6 +87,10 @@ class WidgetTextColorReapplyTest {
                     expected.accentTextColor,
                     root.findViewById<TextView>(R.id.single_number).currentTextColor
                 )
+                val hero = root.findViewById<ImageView>(R.id.single_hero_image)
+                org.junit.Assert.assertNotNull(hero.drawable)
+                val renderedBmp = hero.drawable.toBitmap()
+                org.junit.Assert.assertTrue(renderedBmp.width > 0 && renderedBmp.height > 0)
             }
         }
     }

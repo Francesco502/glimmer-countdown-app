@@ -58,6 +58,7 @@ import com.example.timeapk.data.REPEAT_MONTHLY
 import com.example.timeapk.data.REPEAT_NONE
 import com.example.timeapk.data.REPEAT_WEEKLY
 import com.example.timeapk.data.REPEAT_YEARLY
+import com.example.timeapk.ui.common.OpticalSingleLineCountdown
 import com.example.timeapk.ui.common.categoryColor
 import com.example.timeapk.ui.common.categoryLabel
 import com.example.timeapk.ui.common.homeCardTitleMaxLines
@@ -416,7 +417,7 @@ internal fun NearestEventBanner(
                     )
                 )
             }
-            val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
+            val stacked = maxWidth < 248.dp || LocalDensity.current.fontScale >= 1.8f
             Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(nearestLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -441,7 +442,7 @@ internal fun NearestEventBanner(
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         title(Modifier.weight(1f))
-                        CardCountdown(time, paper, Modifier.widthIn(min = 88.dp, max = 148.dp), featured = true)
+                        CardCountdown(time, paper, Modifier.widthIn(min = 88.dp, max = 160.dp), featured = true)
                     }
                 }
             }
@@ -531,7 +532,7 @@ fun EventCard(
         }
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
-            val stacked = maxWidth < 284.dp || LocalDensity.current.fontScale >= 1.3f
+            val stacked = maxWidth < 248.dp || LocalDensity.current.fontScale >= 1.8f
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     SongSeal(
@@ -576,7 +577,7 @@ fun EventCard(
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         details(Modifier.weight(1f))
-                        CardCountdown(time, paper, Modifier.widthIn(min = 88.dp, max = 148.dp),
+                        CardCountdown(time, paper, Modifier.widthIn(min = 88.dp, max = 156.dp),
                             onToggle = onToggleDateDeltaDisplayMode)
                     }
                 }
@@ -670,33 +671,29 @@ private fun CardCountdown(
                 }
             )
         } else {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                val displayStyle = MaterialTheme.typography.displayLarge
-                Text(
-                    text = time.content,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                    style = when {
-                        compact && time.content.length > 8 -> MaterialTheme.typography.bodyMedium
-                        compact -> MaterialTheme.typography.titleMedium
-                        time.unit.isEmpty() && time.content.length > 6 -> MaterialTheme.typography.titleLarge
-                        featured -> displayStyle.copy(fontSize = displayStyle.fontSize * 1.12f)
-                        else -> displayStyle
-                    },
-                    color = colors.onSurface,
-                    maxLines = if (time.unit.isEmpty()) 2 else 1,
-                    textAlign = TextAlign.End,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (time.unit.isNotEmpty()) {
-                    Text(
-                        time.unit, modifier = Modifier.alignByBaseline(),
-                        style = MaterialTheme.typography.labelMedium, color = colors.onSurface
-                    )
-                }
+            val displayStyle = MaterialTheme.typography.displayLarge
+            val maxFontSizeSp = when {
+                compact -> MaterialTheme.typography.titleMedium.fontSize.value
+                time.unit.isEmpty() && time.content.length > 6 -> MaterialTheme.typography.titleLarge.fontSize.value
+                featured -> displayStyle.fontSize.value * 1.12f
+                else -> displayStyle.fontSize.value
             }
+            val baseCountdownStyle = if (compact) {
+                MaterialTheme.typography.displaySmall.copy(letterSpacing = 0.sp)
+            } else {
+                displayStyle.copy(letterSpacing = 0.sp)
+            }
+            OpticalSingleLineCountdown(
+                content = time.content,
+                unit = time.unit,
+                baseStyle = baseCountdownStyle,
+                unitStyle = MaterialTheme.typography.labelMedium,
+                maxFontSizeSp = maxFontSizeSp,
+                minFontSizeSp = 12f,
+                color = colors.onSurface,
+                textAlign = TextAlign.End,
+                horizontalArrangement = Arrangement.End
+            )
         }
     }
 }
@@ -868,7 +865,7 @@ private fun EventLedgerRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            CardCountdown(time, paper, Modifier.widthIn(min = 88.dp, max = 132.dp), compact = true, onToggle = onToggleTime)
+            CardCountdown(time, paper, Modifier.widthIn(min = 88.dp, max = 138.dp), compact = true, onToggle = onToggleTime)
         }
         InkRuleLine(Modifier.padding(start = 48.dp))
     }

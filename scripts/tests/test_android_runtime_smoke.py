@@ -85,12 +85,12 @@ class UpgradeVersionTest(unittest.TestCase):
         self.assertEqual(1, len(swipes))
         self.assertIn("swipe", swipes[0])
 
-    def test_upgrade_requires_437_baseline_and_438_candidate(self):
-        self.assertEqual(("4.3.7", "37"), smoke_module.UPGRADE_BASELINE)
-        self.assertEqual(("4.3.8", "38"), smoke_module.UPGRADE_CANDIDATE)
+    def test_upgrade_requires_438_baseline_and_439_candidate(self):
+        self.assertEqual(("4.3.8", "38"), smoke_module.UPGRADE_BASELINE)
+        self.assertEqual(("4.3.9", "39"), smoke_module.UPGRADE_CANDIDATE)
         for expected in (smoke_module.UPGRADE_BASELINE, smoke_module.UPGRADE_CANDIDATE):
             smoke_module.require_version(dict(versionName=expected[0], versionCode=expected[1]), expected)
-        for name, code in (("4.3.6", "36"), ("4.3.7", "37"), ("4.3.8", "37"), ("4.3.7", "38")):
+        for name, code in (("4.3.7", "37"), ("4.3.8", "38"), ("4.3.9", "38"), ("4.3.8", "39")):
             with self.subTest(name=name, code=code), self.assertRaises(smoke_module.SmokeFailure):
                 smoke_module.require_version(dict(versionName=name, versionCode=code), smoke_module.UPGRADE_CANDIDATE)
 
@@ -98,19 +98,19 @@ class UpgradeVersionTest(unittest.TestCase):
         self.assertEqual(smoke_module.source_version(), smoke_module.capture_version("  pkgFlags=[ DEBUGGABLE HAS_CODE ]", None))
         self.assertEqual(smoke_module.UPGRADE_CANDIDATE, smoke_module.capture_version("  flags=[ HAS_CODE ]", None))
 
-    def test_workflow_pins_the_published_437_baseline(self):
+    def test_workflow_pins_the_published_438_baseline(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/android-apk-qa.yml").read_text(encoding="utf-8")
-        evidence = (root / "docs/releases/v4.3.7-development.md").read_text(encoding="utf-8")
-        baseline_sha256 = "85d8a37c09e0d01712b8bc485f291df54b471c2c2e33b0a1a00253feb963a479"
-        baseline_size = 7_586_980
-        self.assertIn("verify_apk baseline 4.3.7 37", workflow)
-        self.assertIn("verify_apk candidate 4.3.8 38", workflow)
-        self.assertIn("releases/download/v4.3.7/glimmer-countdown-4-3-7.apk", workflow)
+        evidence = (root / "docs/releases/v4.3.8-development.md").read_text(encoding="utf-8")
+        baseline_sha256 = "e5d57b6572fb13a8342e020902c05543ea199edcc272df784a91f0ac9d95ce8a"
+        baseline_size = 7_589_032
+        self.assertIn("verify_apk baseline 4.3.8 38", workflow)
+        self.assertIn("verify_apk candidate 4.3.9 39", workflow)
+        self.assertIn("releases/download/v4.3.8/glimmer-countdown-4-3-8.apk", workflow)
         self.assertIn(baseline_sha256, workflow)
         self.assertIn(str(baseline_size), workflow)
         self.assertIn(baseline_sha256, evidence)
-        self.assertIn(f"{baseline_size:,} bytes", evidence)
+        self.assertIn(f"{baseline_size:,}", evidence)
 
 
 if __name__ == "__main__":

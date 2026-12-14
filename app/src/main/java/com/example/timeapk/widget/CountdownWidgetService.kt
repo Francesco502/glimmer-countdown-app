@@ -88,18 +88,23 @@ internal fun buildWidgetItemRemoteViews(
     fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
     val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
-        textSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP,
-            textStyle.valueSp,
-            context.resources.displayMetrics
-        )
+        typeface = Typeface.SERIF
     }
     val available = (dp(widthDp) - 2 * context.resources.getDimensionPixelSize(R.dimen.widget_content_padding) -
         2 * dp(textStyle.paddingHorizontalDp)).coerceAtLeast(1)
     val candidates = listOf(item.fullValue, item.compactValue, item.shortValue).distinct()
-    val fitted = WidgetValueFormatter.fitMeasuredValue(candidates, available.toFloat(), dp(4).toFloat()) {
-        valuePaint.measureText(it)
+    val fitted = WidgetValueFormatter.fitMeasuredValueWithShrink(
+        candidates = candidates,
+        availableWidth = available.toFloat(),
+        gap = dp(4).toFloat(),
+        baseSp = textStyle.valueSp
+    ) { candidate, sp ->
+        valuePaint.textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            sp,
+            context.resources.displayMetrics
+        )
+        valuePaint.measureText(candidate)
     }
     val layout = if (!fitted.stacked) renderStyle.itemLayoutResId else when (renderStyle.itemLayoutResId) {
         R.layout.widget_countdown_item_shadow_dark -> R.layout.widget_countdown_item_stacked_shadow_dark
@@ -116,7 +121,7 @@ internal fun buildWidgetItemRemoteViews(
             accentIds = intArrayOf(R.id.widget_item_value)
         )
         setTextViewTextSize(R.id.widget_item_title, TypedValue.COMPLEX_UNIT_SP, textStyle.titleSp)
-        setTextViewTextSize(R.id.widget_item_value, TypedValue.COMPLEX_UNIT_SP, textStyle.valueSp)
+        setTextViewTextSize(R.id.widget_item_value, TypedValue.COMPLEX_UNIT_SP, fitted.valueSp)
         setViewPadding(
             R.id.widget_item_root,
             dp(textStyle.paddingHorizontalDp),

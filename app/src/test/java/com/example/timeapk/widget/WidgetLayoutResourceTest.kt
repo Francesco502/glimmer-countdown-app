@@ -141,6 +141,27 @@ class WidgetLayoutResourceTest {
     }
 
     @Test
+    fun listWidgetValues_useRegularSerifWithoutBoldAndSingleEventIncludesHeroImage() {
+        listOf(
+            "layout/widget_countdown_item.xml",
+            "layout/widget_countdown_item_shadow_dark.xml",
+            "layout/widget_countdown_item_shadow_light.xml",
+            "layout/widget_countdown_item_stacked.xml",
+            "layout/widget_countdown_item_stacked_shadow_dark.xml",
+            "layout/widget_countdown_item_stacked_shadow_light.xml",
+            "layout/widget_preview_list.xml"
+        ).forEach { relative ->
+            val xml = readLayoutText(relative)
+            assertFalse("$relative must not bold widget values", xml.contains("android:textStyle=\"bold\""))
+            assertTrue("$relative must use serif fontFamily", xml.contains("android:fontFamily=\"serif\""))
+        }
+
+        val singleContent = readLayoutText("layout/widget_single_event_content.xml")
+        assertTrue(singleContent.contains("android:id=\"@+id/single_hero_image\""))
+        assertTrue(singleContent.contains("android:id=\"@+id/single_text_hero_row\""))
+    }
+
+    @Test
     fun liquidGlassRimOverlayAndDrawables_arePresentAndValid() {
         listOf("layout/widget_countdown_content.xml", "layout/widget_single_event_content.xml").forEach { relative ->
             val xml = readLayoutText(relative)

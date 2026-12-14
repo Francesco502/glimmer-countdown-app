@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import com.example.timeapk.data.REPEAT_YEARLY
 import com.example.timeapk.permissions.openAppDetailsSettings
 import com.example.timeapk.permissions.openAppNotificationSettings
+import com.example.timeapk.ui.common.OpticalSingleLineCountdown
 import com.example.timeapk.ui.common.SongBottomAction
 import com.example.timeapk.ui.common.SongBottomActionBar
 import com.example.timeapk.ui.common.SongReminderStatusStrip
@@ -150,11 +151,7 @@ internal fun DetailHeroCard(
 
             Spacer(modifier = Modifier.height(40.dp))
 
-            val daysStyle = when {
-                timeDisplay.value.length > 12 -> MaterialTheme.typography.headlineLarge
-                timeDisplay.value.length > 8 -> MaterialTheme.typography.displayMedium
-                else -> MaterialTheme.typography.displayLarge
-            }.copy(letterSpacing = 0.sp)
+            val maxDaysSp = (MaterialTheme.typography.displayLarge.fontSize.value * 1.25f).coerceAtMost(48f)
             val canCycleMode = availableModes.size > 1 && availableModes.contains(mode)
             val timeDisplayDescription = if (timeDisplay.label.isBlank()) {
                 timeDisplay.value
@@ -196,13 +193,17 @@ internal fun DetailHeroCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = timeDisplay.value,
-                    style = daysStyle,
+                OpticalSingleLineCountdown(
+                    content = timeDisplay.value,
+                    unit = "",
+                    baseStyle = MaterialTheme.typography.displayLarge.copy(letterSpacing = 0.sp),
+                    unitStyle = MaterialTheme.typography.labelMedium,
+                    maxFontSizeSp = maxDaysSp,
+                    minFontSizeSp = 14f,
                     color = detailContentColor,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 if (timeDisplay.label.isNotBlank()) {

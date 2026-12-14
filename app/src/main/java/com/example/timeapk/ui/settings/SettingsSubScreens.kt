@@ -326,7 +326,10 @@ fun AppearanceSettingsContent(
             FontPresetPickerDialog(
                 selectedPreset = fontPreset,
                 onPresetSelected = { preset ->
-                    scope.launch { prefs.setFontPreset(preset) }
+                    scope.launch {
+                        prefs.setFontPreset(preset)
+                        com.example.timeapk.widget.WidgetUpdater.refreshCountdownWidgets(context.applicationContext)
+                    }
                     showFontPresetDialog = false
                 },
                 onDismiss = { showFontPresetDialog = false }

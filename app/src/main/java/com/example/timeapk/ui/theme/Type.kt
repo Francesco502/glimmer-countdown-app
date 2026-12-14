@@ -23,10 +23,7 @@ private fun glimmerSerif(weight: FontWeight) = Font(
 )
 
 private val SongSerifFontFamily = FontFamily(
-    glimmerSerif(FontWeight.Light),
-    glimmerSerif(FontWeight.Normal),
-    glimmerSerif(FontWeight.Medium),
-    glimmerSerif(FontWeight.SemiBold)
+    SongSerifComposeWeightStops.map { glimmerSerif(FontWeight(it)) }
 )
 
 private val ZcoolXiaoWeiFontFamily = FontFamily(
@@ -65,9 +62,9 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
     }
 
     val displayWeight = when {
-        isSongThinSerif || isSongTitleSansBody -> FontWeight.Light
+        isSongThinSerif || isSongTitleSansBody -> opticalDisplayFontWeight(34f * scale, sanitizedPreset)
         isDisplaySerif -> FontWeight.Normal
-        else -> FontWeight.SemiBold
+        else -> opticalDisplayFontWeight(34f * scale, sanitizedPreset)
     }
     val titleWeight = if (isSongThinSerif || isSongTitleSansBody || isDisplaySerif) {
         FontWeight.Normal
@@ -84,25 +81,25 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
     return Typography(
         displayLarge = TextStyle(
             fontFamily = numbersFamily,
-            fontWeight = displayWeight,
-            fontSize = scaleSp(36, scale),
-            lineHeight = scaleSp(44, scale),
+            fontWeight = opticalDisplayFontWeight(34f * scale, sanitizedPreset),
+            fontSize = scaleSp(34, scale),
+            lineHeight = scaleSp(42, scale),
             letterSpacing = 0.sp,
             fontFeatureSettings = "tnum"
         ),
         displayMedium = TextStyle(
             fontFamily = displayFamily,
-            fontWeight = displayWeight,
-            fontSize = scaleSp(32, scale),
-            lineHeight = scaleSp(40, scale),
+            fontWeight = if (isDisplaySerif) displayWeight else opticalDisplayFontWeight(30f * scale, sanitizedPreset),
+            fontSize = scaleSp(30, scale),
+            lineHeight = scaleSp(38, scale),
             letterSpacing = 0.sp,
             fontFeatureSettings = "tnum"
         ),
         displaySmall = TextStyle(
             fontFamily = numbersFamily,
-            fontWeight = displayWeight,
-            fontSize = scaleSp(28, scale),
-            lineHeight = scaleSp(36, scale),
+            fontWeight = opticalDisplayFontWeight(26f * scale, sanitizedPreset),
+            fontSize = scaleSp(26, scale),
+            lineHeight = scaleSp(34, scale),
             letterSpacing = 0.sp,
             fontFeatureSettings = "tnum"
         ),

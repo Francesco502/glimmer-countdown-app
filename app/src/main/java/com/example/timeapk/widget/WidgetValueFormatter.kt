@@ -1,8 +1,10 @@
 package com.example.timeapk.widget
 
+import com.example.timeapk.ui.common.solveSingleLineFontSizeSp
 import java.util.Locale
 
 internal data class WidgetValueLayout(val text: String, val stacked: Boolean)
+internal data class WidgetValueLayoutWithSize(val text: String, val stacked: Boolean, val valueSp: Float)
 
 object WidgetValueFormatter {
 
@@ -22,6 +24,35 @@ object WidgetValueFormatter {
             candidates.firstOrNull { measure(it) <= availableWidth } ?: candidates.last(),
             stacked = true
         )
+    }
+
+    internal fun fitMeasuredValueWithShrink(
+        candidates: List<String>,
+        availableWidth: Float,
+        gap: Float,
+        baseSp: Float,
+        minSp: Float = 9.5f,
+        measureAtSp: (String, Float) -> Float
+    ): WidgetValueLayoutWithSize {
+        require(candidates.isNotEmpty())
+        val safeMin = minSp.coerceAtLeast(1f)
+        val safeBase = baseSp.coerceAtLeast(safeMin)
+        val singleLineBudget = ((availableWidth - gap) * 0.52f).coerceAtLeast(1f)
+        candidates.firstOrNull { measureAtSp(it, safeBase) <= (availableWidth - gap) / 2f }?.let {
+            return WidgetValueLayoutWithSize(it, stacked = false, valueSp = safeBase)
+        }
+        val shortest = candidates.last()
+        if (measureAtSp(shortest, safeMin) <= singleLineBudget) {
+            val resolvedSp = solveSingleLineFontSizeSp(safeBase, safeMin) { sp ->
+                measureAtSp(shortest, sp) <= singleLineBudget
+            }
+            return WidgetValueLayoutWithSize(shortest, stacked = false, valueSp = resolvedSp)
+        }
+        val stackedText = candidates.firstOrNull { measureAtSp(it, safeMin) <= availableWidth } ?: shortest
+        val stackedSp = solveSingleLineFontSizeSp(safeBase, safeMin) { sp ->
+            measureAtSp(stackedText, sp) <= availableWidth
+        }
+        return WidgetValueLayoutWithSize(stackedText, stacked = true, valueSp = stackedSp)
     }
 
     fun semanticValueOrFallback(

@@ -49,6 +49,40 @@ class SingleEventWidgetPolicyTest {
     }
 
     @Test
+    fun heroMetrics_shrinkLongDayCountsAndBoostOpticalWeight() {
+        val shortMetrics = SingleEventHeroBitmapRenderer.computeHeroMetrics(
+            unit = "天",
+            widthDp = 160,
+            heightDp = 160,
+            fontScale = 1f,
+            systemFontScale = 1f,
+            paddingDp = 16f,
+            measureNumberPx = { sp, _ -> sp * 1.2f },
+            measureUnitPx = { sp -> sp },
+            availableWidthPx = 128f,
+            gapPx = 3f
+        )
+        val longMetrics = SingleEventHeroBitmapRenderer.computeHeroMetrics(
+            unit = "days",
+            widthDp = 160,
+            heightDp = 160,
+            fontScale = 1.6f,
+            systemFontScale = 1.6f,
+            paddingDp = 16f,
+            measureNumberPx = { sp, _ -> sp * 4.6f },
+            measureUnitPx = { sp -> sp * 2.2f },
+            availableWidthPx = 128f,
+            gapPx = 3f
+        )
+        assertTrue(shortMetrics.numberSp >= 34f)
+        assertEquals(220, shortMetrics.opticalWeight)
+        assertTrue(longMetrics.numberSp < shortMetrics.numberSp)
+        assertTrue(longMetrics.opticalWeight > shortMetrics.opticalWeight)
+        assertTrue(longMetrics.numberSp > 0f && longMetrics.numberSp * 1.6f >= 6f)
+        assertTrue(longMetrics.unitSp < longMetrics.numberSp)
+    }
+
+    @Test
     fun selections_roundTripThroughJson() {
         val encoded = encodeSingleEventSelections(mapOf(12 to 5, 13 to SINGLE_EVENT_FOLLOW_NEAREST))
         assertEquals(mapOf(12 to 5, 13 to SINGLE_EVENT_FOLLOW_NEAREST), decodeSingleEventSelections(encoded))

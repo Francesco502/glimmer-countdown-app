@@ -103,4 +103,40 @@ class HomeEventCardDisplayTest {
         val dayQuantity = context.getString(R.string.quantity_with_unit, "1", dayUnit)
         composeRule.onNodeWithContentDescription(dayQuantity, substring = true).assertExists()
     }
+
+    @Test
+    fun longFiveDigitCountdownRendersSingleLineWithoutTruncation() {
+        val today = LocalDate.now()
+        val farFuture = today.plusDays(12_345)
+        val event = EventUiState(
+            event = Event(
+                id = 981735,
+                title = "Far milestone",
+                category = CATEGORY_OTHER,
+                date = farFuture.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            ),
+            daysRemaining = 12_345,
+            isPast = false,
+            daysLeft = 12_345,
+            nextOccurrenceDate = farFuture
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    EventCard(
+                        eventState = event,
+                        today = today,
+                        dateFormatter = DateTimeFormatter.ISO_LOCAL_DATE,
+                        dateDeltaDisplayMode = DisplayModes.UNTIL_DAYS,
+                        onToggleDateDeltaDisplayMode = {},
+                        onClick = {},
+                        onLongClick = null
+                    )
+                }
+            }
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val expectedText = com.example.timeapk.ui.utils.formatDays(12_345L, context.resources.configuration.locales[0])
+        composeRule.onNodeWithText(expectedText, useUnmergedTree = true).assertIsDisplayed()
+    }
 }

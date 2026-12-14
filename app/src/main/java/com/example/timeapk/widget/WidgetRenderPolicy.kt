@@ -267,7 +267,7 @@ internal object WidgetRenderPolicy {
         }
     }
 
-    private fun needsTextProtection(config: WidgetConfig, useLightText: Boolean, isDark: Boolean): Boolean {
+    internal fun needsTextProtection(config: WidgetConfig, useLightText: Boolean, isDark: Boolean): Boolean {
         if (isLiquidGlassSurface(config)) return true
         // Wallpaper shows through low-opacity glass; protect text in either theme.
         if (isMilkyGlassSurface(config)) {
@@ -281,7 +281,7 @@ internal object WidgetRenderPolicy {
         }
     }
 
-    private fun resolveUseLightText(config: WidgetConfig, theme: WidgetThemeSnapshot): Boolean {
+    internal fun resolveUseLightText(config: WidgetConfig, theme: WidgetThemeSnapshot): Boolean {
         return when (config.contrastMode) {
             CONTRAST_LIGHT_TEXT -> true
             CONTRAST_DARK_TEXT -> false

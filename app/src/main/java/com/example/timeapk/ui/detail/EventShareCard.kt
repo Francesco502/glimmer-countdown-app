@@ -39,6 +39,7 @@ data class EventShareCardData(
     val backgroundImage: Bitmap? = null,
     val paper: SharePaper = SharePaper.Xuan,
     val typeface: Typeface? = null,
+    val numberTypeface: Typeface? = null,
     val lunarText: String? = null,
     val note: String? = null
 )

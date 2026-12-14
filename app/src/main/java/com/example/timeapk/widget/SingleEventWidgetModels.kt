@@ -88,9 +88,47 @@ internal object SingleEventWidgetPolicy {
 
     /** 数字字号随宽度和高度格数变化；1×1 只保留数字与标题。 */
     fun numberTextSp(widthDp: Int, heightDp: Int): Float = when {
-        widthDp < 120 || heightDp < 100 -> 30f
-        widthDp < 200 -> 40f
-        else -> 48f
+        widthDp < 120 || heightDp < 100 -> 28f
+        widthDp < 200 -> 36f
+        else -> 44f
+    }
+
+    fun fitNumberTextSp(
+        context: Context,
+        numberText: String,
+        unitText: String,
+        widthDp: Int,
+        heightDp: Int,
+        fontScale: Float
+    ): Float {
+        val resources = context.resources
+        val metrics = resources.displayMetrics
+        val availableWidth = (
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, widthDp.toFloat(), metrics) -
+                2 * resources.getDimension(R.dimen.widget_single_padding)
+            ).coerceAtLeast(1f)
+        val gapPx = if (unitText.isEmpty()) 0f else TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3f, metrics)
+        val unitPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.DEFAULT
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f * fontScale, metrics)
+        }
+        val unitWidth = if (unitText.isEmpty()) 0f else gapPx + unitPaint.measureText(unitText)
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SERIF }
+        fun fits(sizeSp: Float): Boolean {
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, metrics)
+            return paint.measureText(numberText) + unitWidth <= availableWidth - 1f
+        }
+        val maximum = numberTextSp(widthDp, heightDp) * fontScale
+        if (fits(maximum)) return maximum
+        val minimum = if (widthDp < 100) 10f else 12f
+        if (!fits(minimum)) return minimum
+        var low = minimum
+        var high = maximum
+        repeat(12) {
+            val candidate = (low + high) / 2f
+            if (fits(candidate)) low = candidate else high = candidate
+        }
+        return low.coerceIn(minimum, maximum)
     }
 
     fun todayTextSp(context: Context, text: String, widthDp: Int, heightDp: Int, fontScale: Float): Float {

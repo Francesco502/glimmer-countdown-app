@@ -6,6 +6,9 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -13,6 +16,8 @@ import com.example.timeapk.MainActivity
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.ui.home.toEventUiState
+import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.sanitizeFontPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -58,6 +63,7 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val smartMilestones = prefs.smartMilestonesEnabledFlow.first()
             val pinned = prefs.pinnedEventIdsFlow.first()
             val dateFormatMode = prefs.dateFormatModeFlow.first()
+            val fontPreset = prefs.fontPresetFlow.first()
             val states = app.repository.getAllEventsSnapshot()
                 .filterNot { it.isArchived }
                 .map { it.toEventUiState(milestones, smartMilestones) }
@@ -81,7 +87,7 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                 )
                 appWidgetManager.updateAppWidget(
                     appWidgetId,
-                    buildViews(localizedContext, appWidgetId, text, effectiveConfig, theme, widthDp, heightDp)
+                    buildViews(localizedContext, appWidgetId, text, effectiveConfig, theme, widthDp, heightDp, fontPreset = fontPreset)
                 )
             }
         }
@@ -94,12 +100,15 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             theme: WidgetThemeSnapshot,
             widthDp: Int,
             heightDp: Int,
-            attachClickIntent: Boolean = true
+            attachClickIntent: Boolean = true,
+            fontPreset: Int = FONT_PRESET_NOTO_SERIF_SC
         ): RemoteViews {
             val safeWidthDp = widthDp.coerceAtLeast(1)
             val safeHeightDp = heightDp.coerceAtLeast(1)
-            val style = WidgetRenderPolicy.resolve(config, theme)
-            val layout = WidgetRenderPolicy.resolveSingleEventLayoutResId(config)
+            val cleanConfig = config.sanitize()
+            val sanitizedFontPreset = sanitizeFontPreset(fontPreset)
+            val style = WidgetRenderPolicy.resolve(cleanConfig, theme)
+            val layout = WidgetRenderPolicy.resolveSingleEventLayoutResId(cleanConfig)
             return RemoteViews(context.packageName, layout).apply {
                 setWidgetBackground(context, style, safeWidthDp, safeHeightDp)
                 setWidgetTextColors(
@@ -108,21 +117,28 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                     secondaryIds = intArrayOf(R.id.single_label, R.id.single_date),
                     accentIds = intArrayOf(R.id.single_number)
                 )
-                val scale = config.fontScale
-                setTextViewTextSize(
-                    R.id.single_number,
-                    TypedValue.COMPLEX_UNIT_SP,
-                    if (text?.isToday == true) {
-                        SingleEventWidgetPolicy.todayTextSp(context, text.number, safeWidthDp, safeHeightDp, scale)
-                    } else {
-                        SingleEventWidgetPolicy.numberTextSp(safeWidthDp, safeHeightDp) * scale
-                    }
-                )
+                val scale = cleanConfig.fontScale
+                val fallbackNumberSp = if (text?.isToday == true) {
+                    SingleEventWidgetPolicy.todayTextSp(context, text.number, safeWidthDp, safeHeightDp, scale)
+                } else {
+                    SingleEventWidgetPolicy.fitNumberTextSp(
+                        context = context,
+                        numberText = text?.number.orEmpty(),
+                        unitText = text?.unit.orEmpty(),
+                        widthDp = safeWidthDp,
+                        heightDp = safeHeightDp,
+                        fontScale = scale
+                    )
+                }
+                setTextViewTextSize(R.id.single_number, TypedValue.COMPLEX_UNIT_SP, fallbackNumberSp)
                 setTextViewTextSize(R.id.single_title, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
                 if (text == null) {
                     setContentDescription(R.id.widget_root, context.getString(R.string.home_empty_title))
                     setTextViewText(R.id.single_label, "")
                     setViewVisibility(R.id.single_label, View.GONE)
+                    setImageViewResource(R.id.single_hero_image, 0)
+                    setViewVisibility(R.id.single_hero_image, View.GONE)
+                    setViewVisibility(R.id.single_text_hero_row, View.GONE)
                     setTextViewText(R.id.single_number, "")
                     setViewVisibility(R.id.single_number, View.GONE)
                     setTextViewText(R.id.single_unit, "")
@@ -146,6 +162,65 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                     setViewVisibility(R.id.single_number, View.VISIBLE)
                     setTextViewText(R.id.single_unit, text.unit)
                     setViewVisibility(R.id.single_unit, if (text.unit.isEmpty()) View.GONE else View.VISIBLE)
+
+                    val lightUseLightText = WidgetRenderPolicy.resolveUseLightText(cleanConfig, theme.copy(isDark = false))
+                    val darkUseLightText = WidgetRenderPolicy.resolveUseLightText(cleanConfig, theme.copy(isDark = true))
+                    val lightShadow = heroShadowColor(cleanConfig, lightUseLightText, isDark = false)
+                    val darkShadow = heroShadowColor(cleanConfig, darkUseLightText, isDark = true)
+                    val (lightAccent, lightPrimary) = resolveModeColors(context, style, isDark = false)
+                    val (darkAccent, darkPrimary) = resolveModeColors(context, style, isDark = true)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        (lightAccent != darkAccent || lightPrimary != darkPrimary || lightShadow != darkShadow)
+                    ) {
+                        val lightBitmap = SingleEventHeroBitmapRenderer.render(
+                            context = context,
+                            text = text,
+                            fontPreset = sanitizedFontPreset,
+                            numberColor = lightAccent,
+                            unitColor = lightPrimary,
+                            shadowColor = lightShadow,
+                            widthDp = safeWidthDp,
+                            heightDp = safeHeightDp,
+                            fontScale = scale
+                        )
+                        val darkBitmap = SingleEventHeroBitmapRenderer.render(
+                            context = context,
+                            text = text,
+                            fontPreset = sanitizedFontPreset,
+                            numberColor = darkAccent,
+                            unitColor = darkPrimary,
+                            shadowColor = darkShadow,
+                            widthDp = safeWidthDp,
+                            heightDp = safeHeightDp,
+                            fontScale = scale
+                        )
+                        setIcon(
+                            R.id.single_hero_image,
+                            "setImageIcon",
+                            Icon.createWithBitmap(lightBitmap),
+                            Icon.createWithBitmap(darkBitmap)
+                        )
+                    } else {
+                        val isDark = style.isDark
+                        val accent = if (isDark) darkAccent else lightAccent
+                        val primary = if (isDark) darkPrimary else lightPrimary
+                        val shadow = if (isDark) darkShadow else lightShadow
+                        val bitmap = SingleEventHeroBitmapRenderer.render(
+                            context = context,
+                            text = text,
+                            fontPreset = sanitizedFontPreset,
+                            numberColor = accent,
+                            unitColor = primary,
+                            shadowColor = shadow,
+                            widthDp = safeWidthDp,
+                            heightDp = safeHeightDp,
+                            fontScale = scale
+                        )
+                        setImageViewBitmap(R.id.single_hero_image, bitmap)
+                    }
+                    setViewVisibility(R.id.single_hero_image, View.VISIBLE)
+                    setViewVisibility(R.id.single_text_hero_row, View.GONE)
+
                     setTextViewText(R.id.single_title, text.title)
                     setViewVisibility(R.id.single_title, View.VISIBLE)
                     setTextViewText(R.id.single_date, text.dateText)
@@ -158,6 +233,31 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_root, openIntent(context, appWidgetId, text?.eventId))
                 }
             }
+        }
+
+        private fun heroShadowColor(config: WidgetConfig, useLightText: Boolean, isDark: Boolean): Int? {
+            if (!WidgetRenderPolicy.needsTextProtection(config, useLightText, isDark)) return null
+            return if (useLightText) 0x99000000.toInt() else 0xCCFFFFFF.toInt()
+        }
+
+        private fun resolveModeColors(
+            context: Context,
+            style: WidgetRenderStyle,
+            isDark: Boolean
+        ): Pair<Int, Int> {
+            if (style.useThemeTextColors) {
+                val baseConfig = context.resources.configuration
+                val modeMask = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                val themedContext = context.createConfigurationContext(
+                    Configuration(baseConfig).apply {
+                        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or modeMask
+                    }
+                )
+                return themedContext.getColor(R.color.widget_text_accent_color) to
+                    themedContext.getColor(R.color.widget_text_primary_color)
+            }
+            val colors = if (isDark) style.darkTextColors else style.lightTextColors
+            return colors.accent to colors.primary
         }
 
         private fun openIntent(context: Context, appWidgetId: Int, eventId: Int?): PendingIntent {

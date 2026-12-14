@@ -1,10 +1,10 @@
-# 拾光（Glimmer）4.3.8
+# 拾光（Glimmer）4.3.9
 
 拾光是一款面向 Android 的倒数日、生日与纪念日应用。它把日子整理成安静的纸笺、月历和桌面小组件，让重要时刻能被看见，也能被系统提醒与日历同步照顾到。
 
-4.3.8 对齐「宋韵家族视觉基线（Song Family Baseline v1.0）」：统一浅/暗图标与启动页底色（`#F6F3EB` / `#1B2220`）、迁入温润松烟墨暗色配 `SealOnDark` 主色、完善全套 `2/4/8/12dp` 圆角与实心确认弹窗层级、新增「宋题黑文」预设并提亮默认正文字重与 `tnum` 数字、收紧页面转场至 `260ms` 并修正返回方向，同时更新宣纸桌面小组件与关于页品牌卡。[发布检查清单](docs/RELEASE_CHECKLIST.md)
+4.3.9 落地「宋韵家族排版基线 v1.1（Song Family Baseline v1.1）」：引入按渲染字号插值的宋韵光学字重（`220 → 285 → 400`），为首页卡片、详情主卡与桌面小组件全面补齐严格单行自适应防溢出，单事件桌面小组件改为内置宋体与单位基线对齐合绘位图（支持 API 31+ 日夜自动切换与字体预设联动），列表小组件移除粗体改用 `serif` 常规字重并优先缩字保单行，同时对齐分享长图色板至 v1.0 基线。[发布检查清单](docs/RELEASE_CHECKLIST.md)
 
-**唯一正式发布渠道：GitHub Release。** 4.3.8 的唯一官方资产为 Direct APK `glimmer-countdown-4-3-8.apk`，覆盖升级基线为 4.3.7。Play flavor 仅保留用于兼容性与开发回归。
+**唯一正式发布渠道：GitHub Release。** 4.3.9 的唯一官方资产为 Direct APK `glimmer-countdown-4-3-9.apk`，覆盖升级基线为 4.3.8。Play flavor 仅保留用于兼容性与开发回归。
 
 最新公开版本为 `4.3.8`，已于 2026-12-13 发布。[下载 v4.3.8 APK](https://github.com/Francesco502/glimmer-countdown-app/releases/tag/v4.3.8)
 

@@ -14,6 +14,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
 import androidx.compose.ui.graphics.toArgb
+import com.example.timeapk.ui.common.solveSingleLineFontSizeSp
 
 const val SHARE_IMAGE_WIDTH_PX = 1080
 const val SHARE_IMAGE_HEIGHT_PX = 1350
@@ -39,9 +40,9 @@ class EventShareImageRenderer {
 
     private fun drawShareCard(canvas: Canvas, data: EventShareCardData) {
         val palette = when (data.paper) {
-            SharePaper.Xuan -> Palette(0xFFF5F3ED, 0xFFFFFBF5, 0xFF1F1F1F, 0xFF62584C, 0xFF913824)
-            SharePaper.Ink -> Palette(0xFF1D2626, 0xFF283232, 0xFFF5EEE0, 0xFFD5CDBF, 0xFFF0AD92)
-            SharePaper.Celadon -> Palette(0xFFCEDBD2, 0xFFE5EDE3, 0xFF1D322F, 0xFF415B52, 0xFF30564F)
+            SharePaper.Xuan -> Palette(0xFFF6F3EB, 0xFFFFFCF5, 0xFF242E2A, 0xFF59635D, 0xFFA3462A)
+            SharePaper.Ink -> Palette(0xFF1B2220, 0xFF242E29, 0xFFEEECE3, 0xFFBAC7BD, 0xFFE29881)
+            SharePaper.Celadon -> Palette(0xFFDDE6E0, 0xFFE8EEE6, 0xFF242E2A, 0xFF475C57, 0xFF3E6675)
         }
         val (surround, paper, ink, mutedInk, seal) = palette
         val selectedAccent = withAlpha(data.accentColor.toArgb(), 255)
@@ -112,16 +113,18 @@ class EventShareImageRenderer {
             this.typeface = typeface
         }
         val titleLayout = buildStaticLayout(data.title, titlePaint, 800, maxLines = 3)
+        val numberTypeface = data.numberTypeface ?: typeface
         val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ink
-            textSize = if (data.timeText.length > 8) 82f else 121f
-            this.typeface = typeface
+            fontFeatureSettings = "tnum"
+            this.typeface = numberTypeface
         }
-        var timeLayout = buildStaticLayout(data.timeText, timePaint, 820, maxLines = 2)
-        if (timeLayout.lineCount > 1 && timePaint.textSize > 90f) {
-            timePaint.textSize = 90f
-            timeLayout = buildStaticLayout(data.timeText, timePaint, 820, maxLines = 2)
+        val maxTimeTextSize = if (data.timeText.length > 8) 96f else 121f
+        timePaint.textSize = solveSingleLineFontSizeSp(maxTimeTextSize, 40f) { candidatePx ->
+            timePaint.textSize = candidatePx
+            timePaint.measureText(data.timeText) <= 820f
         }
+        val timeLayout = buildStaticLayout(data.timeText, timePaint, 820, maxLines = 1)
         val timeLabelLayout = data.timeLabel.takeIf { it.isNotBlank() }?.let { label ->
             val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = mutedInk

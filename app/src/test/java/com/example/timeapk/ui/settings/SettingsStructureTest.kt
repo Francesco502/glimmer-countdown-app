@@ -162,7 +162,7 @@ class SettingsStructureTest {
 
         assertTrue(heroBlock.contains("SongPaperSurface("))
         assertTrue(heroBlock.contains("val titleStyle = when"))
-        assertTrue(heroBlock.contains("val daysStyle = when"))
+        assertTrue(heroBlock.contains("OpticalSingleLineCountdown("))
         assertFalse(heroBlock.contains("calendarMetaLine"))
         assertFalse(heroBlock.contains("SongDetailNoteBlock("))
         assertFalse(heroBlock.contains("SongReminderStatusStrip("))

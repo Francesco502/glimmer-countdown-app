@@ -82,4 +82,33 @@ class WidgetValueFormatterTest {
         assertTrue(text.startsWith("余"))
         assertTrue(text.endsWith("天"))
     }
+
+    @Test
+    fun shrinkFirst_prefersSingleLineBeforeStacking() {
+        val result = WidgetValueFormatter.fitMeasuredValueWithShrink(
+            candidates = listOf("还有1,234天", "余1,234天"),
+            availableWidth = 140f,
+            gap = 4f,
+            baseSp = 12f,
+            minSp = 9.5f
+        ) { text, sp -> text.length * sp * 0.9f }
+
+        assertEquals("余1,234天", result.text)
+        assertEquals(false, result.stacked)
+        assertTrue(result.valueSp in 9.5f..12f)
+    }
+
+    @Test
+    fun shrinkFirst_stacksOnlyWhenMinFontStillExceedsSingleLineBudget() {
+        val result = WidgetValueFormatter.fitMeasuredValueWithShrink(
+            candidates = listOf("12 days until next birthday", "In 12d"),
+            availableWidth = 80f,
+            gap = 4f,
+            baseSp = 14f,
+            minSp = 9.5f
+        ) { text, sp -> text.length * sp * 1.1f }
+
+        assertEquals("In 12d", result.text)
+        assertEquals(true, result.stacked)
+    }
 }

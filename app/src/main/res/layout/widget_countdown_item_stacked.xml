@@ -23,10 +23,10 @@
         android:id="@+id/widget_item_value"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:fontFamily="serif"
         android:gravity="end"
         android:includeFontPadding="false"
         android:textColor="?attr/widgetTextAccentColor"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+        android:textSize="11sp" />
 
 </LinearLayout>

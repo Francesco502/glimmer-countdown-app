@@ -52,7 +52,9 @@ import com.example.timeapk.ui.theme.FONT_PRESET_SONG_TITLE_SANS_BODY
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SANS
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SERIF
 import com.example.timeapk.ui.theme.FONT_PRESET_ZCOOL_XIAOWEI
+import com.example.timeapk.ui.theme.SONG_OPTICAL_WGHT_SMALL
 import com.example.timeapk.ui.theme.SongFilterChip
+import com.example.timeapk.ui.theme.SongOpticalTypefaceResolver
 import com.example.timeapk.data.REPEAT_WEEKLY
 import com.example.timeapk.data.REPEAT_YEARLY
 import com.example.timeapk.permissions.canPostEventReminderNotifications
@@ -253,10 +255,16 @@ fun DetailScreen(
                     FONT_PRESET_SYSTEM_SANS -> android.graphics.Typeface.SANS_SERIF
                     FONT_PRESET_ZCOOL_XIAOWEI -> ResourcesCompat.getFont(context, R.font.glimmer_xiaowei_regular)
                     FONT_PRESET_NOTO_SERIF_SC,
-                    FONT_PRESET_SONG_TITLE_SANS_BODY -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
-                    else -> ResourcesCompat.getFont(context, R.font.glimmer_serif)
+                    FONT_PRESET_SONG_TITLE_SANS_BODY ->
+                        SongOpticalTypefaceResolver.resolveSongSerifTypeface(context, SONG_OPTICAL_WGHT_SMALL)
+                    else -> SongOpticalTypefaceResolver.resolveSongSerifTypeface(context, SONG_OPTICAL_WGHT_SMALL)
                 }
-                ShareCardAssets(backgroundImage = background, typeface = typeface)
+                val numberTypeface = SongOpticalTypefaceResolver.resolveNumberTypeface(context, fontPreset, 40f)
+                ShareCardAssets(
+                    backgroundImage = background,
+                    typeface = typeface,
+                    numberTypeface = numberTypeface
+                )
             }
         }
     }
@@ -273,6 +281,7 @@ fun DetailScreen(
     ).copy(
         paper = sharePaper,
         typeface = shareAssets?.typeface,
+        numberTypeface = shareAssets?.numberTypeface,
         lunarText = if (shareLunar) formatLunarDateString(targetLocalDate, context) else null,
         note = eventState.event.note.trim().take(240).takeIf { shareNote && it.isNotEmpty() }
     )
@@ -633,5 +642,6 @@ private fun detailTimeDisplay(
 
 private data class ShareCardAssets(
     val backgroundImage: Bitmap? = null,
-    val typeface: android.graphics.Typeface? = null
+    val typeface: android.graphics.Typeface? = null,
+    val numberTypeface: android.graphics.Typeface? = null
 )

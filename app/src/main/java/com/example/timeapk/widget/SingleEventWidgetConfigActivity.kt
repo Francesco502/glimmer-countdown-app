@@ -327,6 +327,7 @@ private fun SingleEventWidgetConfigRoute(
     val milestones by app.userPrefs.customMilestonesFlow.collectAsStateWithLifecycle(DEFAULT_MILESTONE_DAYS)
     val smartMilestones by app.userPrefs.smartMilestonesEnabledFlow.collectAsStateWithLifecycle(true)
     val dateFormatMode by app.userPrefs.dateFormatModeFlow.collectAsStateWithLifecycle(0)
+    val fontPreset by app.userPrefs.fontPresetFlow.collectAsStateWithLifecycle(FONT_PRESET_NOTO_SERIF_SC)
     val configuration = LocalConfiguration.current
     val options = remember(appWidgetId, configuration) { AppWidgetManager.getInstance(app).getAppWidgetOptions(appWidgetId) }
     val widgetAppearance = model.appearance ?: defaultConfig
@@ -411,6 +412,7 @@ private fun SingleEventWidgetConfigRoute(
                             config = widgetAppearance,
                             widthDp = widthDp,
                             heightDp = heightDp,
+                            fontPreset = fontPreset,
                             backdropMode = WidgetPreviewBackdropMode.LIVE_WALLPAPER
                         )
                     } else if (!model.loadFailed) {
@@ -600,12 +602,13 @@ private fun SingleEventWidgetPreview(
     config: WidgetConfig,
     widthDp: Int,
     heightDp: Int,
+    fontPreset: Int = FONT_PRESET_NOTO_SERIF_SC,
     backdropMode: WidgetPreviewBackdropMode = WidgetPreviewBackdropMode.AUTO
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val theme = WidgetThemeResolver.resolve(context)
-    val views = remember(context, widgetId, text, config, theme, widthDp, heightDp) {
+    val views = remember(context, widgetId, text, config, theme, widthDp, heightDp, fontPreset) {
         SingleEventWidgetProvider.buildViews(
             context,
             widgetId,
@@ -614,7 +617,8 @@ private fun SingleEventWidgetPreview(
             theme,
             widthDp,
             heightDp,
-            attachClickIntent = false
+            attachClickIntent = false,
+            fontPreset = fontPreset
         )
     }
     BoxWithConstraints(

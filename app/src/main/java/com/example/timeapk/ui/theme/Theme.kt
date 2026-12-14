@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -207,17 +208,20 @@ fun TimeAPKTheme(
             extraLarge = RoundedCornerShape(SongDesignTokens.RadiusLg.dp)
         )
     }
-    val typography = remember(fontPreset, baseFontScale) {
-        typographyForFontPreset(fontPreset, baseFontScale)
+    val resolvedFontPreset = sanitizeFontPreset(fontPreset)
+    val typography = remember(resolvedFontPreset, baseFontScale) {
+        typographyForFontPreset(resolvedFontPreset, baseFontScale)
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = typography,
-        shapes = songShapes
-    ) {
-        // Compose 1.10: RippleTheme/LocalRippleTheme were removed in favour of the new
-        // indication API; Material3 defaults now provide the press feedback.
-        content()
+    CompositionLocalProvider(LocalFontPreset provides resolvedFontPreset) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            shapes = songShapes
+        ) {
+            // Compose 1.10: RippleTheme/LocalRippleTheme were removed in favour of the new
+            // indication API; Material3 defaults now provide the press feedback.
+            content()
+        }
     }
 }

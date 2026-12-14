@@ -30,6 +30,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="4dp"
         android:ellipsize="end"
+        android:fontFamily="serif"
         android:gravity="end"
         android:includeFontPadding="false"
         android:maxLines="1"
@@ -38,7 +39,6 @@
         android:shadowDy="1.0"
         android:shadowRadius="2.0"
         android:textColor="?attr/widgetTextAccentColor"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+        android:textSize="11sp" />
 
 </LinearLayout>

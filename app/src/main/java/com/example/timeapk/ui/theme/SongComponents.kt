@@ -447,16 +447,18 @@ fun SongColorSwatch(
 fun songColorNameForHex(hex: String): String {
     val key = hex.trim().uppercase()
     val resId = when (key) {
-        "#AF4E31" -> com.example.timeapk.R.string.song_color_cinnabar
-        "#86351C" -> com.example.timeapk.R.string.song_color_tea_brown
-        "#457080", "#4F5D73", "#3A4550" -> com.example.timeapk.R.string.song_color_indigo
+        "#A3462A", "#AF4E31", "#E29881" -> com.example.timeapk.R.string.song_color_cinnabar
+        "#7D321B", "#86351C" -> com.example.timeapk.R.string.song_color_tea_brown
+        "#3E6675", "#9ABFC5", "#457080", "#4F5D73", "#3A4550" -> com.example.timeapk.R.string.song_color_indigo
         "#5B8E79", "#5F856B" -> com.example.timeapk.R.string.song_color_pine_green
         "#83ACA2" -> com.example.timeapk.R.string.song_color_ru_celadon
         "#AC8F62" -> com.example.timeapk.R.string.song_color_ocher
         "#9A7A3D" -> com.example.timeapk.R.string.song_color_old_gold
         "#7A6A9A", "#785B64", "#B5677D" -> com.example.timeapk.R.string.song_color_lotus_mauve
-        "#1F1F1F", "#4A4933", "#6A6256" -> com.example.timeapk.R.string.song_color_ink
-        "#F5F3ED", "#FFFBF5", "#EDE8DD" -> com.example.timeapk.R.string.share_paper_xuan
+        "#242E2A", "#59635D", "#1B2220", "#242E29", "#1F1F1F", "#4A4933", "#6A6256" ->
+            com.example.timeapk.R.string.song_color_ink
+        "#F6F3EB", "#FFFCF5", "#F1EEE6", "#ECEAE2", "#F5F3ED", "#FFFBF5", "#EDE8DD" ->
+            com.example.timeapk.R.string.share_paper_xuan
         else -> null
     }
     return if (resId != null) androidx.compose.ui.res.stringResource(resId) else hex
