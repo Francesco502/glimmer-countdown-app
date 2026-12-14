@@ -3,6 +3,7 @@ package com.example.timeapk.ui.settings
 import android.view.View
 import android.util.TypedValue
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +20,7 @@ import com.example.timeapk.widget.WidgetStylePolicy
 import com.example.timeapk.widget.WidgetThemeResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.roundToInt
@@ -34,7 +36,13 @@ class WidgetPreviewRenderingTest {
             val style = WidgetStylePolicy.resolve(WidgetSizeBucket.STANDARD_SQUARE, config.fontScale, config.densityMode)
             val renderStyle = WidgetRenderPolicy.resolve(config, WidgetThemeResolver.resolve(context))
             val item = WidgetRenderedItem(7, "Birthday", "In 12d", "12 days until next birthday")
-            val snapshot = WidgetContentSnapshot(listOf(item), style, renderStyle)
+            val snapshot = WidgetContentSnapshot(
+                items = listOf(item),
+                textStyle = style,
+                renderStyle = renderStyle,
+                widthDp = 180,
+                heightDp = 180
+            )
             val root = buildWidgetPreviewView(FrameLayout(context), snapshot)
             val list = root.findViewById<ListView>(R.id.widget_list)
             val row = list.adapter.getView(0, null, list)
@@ -53,6 +61,36 @@ class WidgetPreviewRenderingTest {
             assertEquals((style.paddingVerticalDp * context.resources.displayMetrics.density).toInt(), row.paddingTop)
             assertFalse(root.hasOnClickListeners())
             assertFalse(row.hasOnClickListeners())
+        }
+    }
+
+    @Test
+    fun narrowPreviewShrinksValueTextToKeepSingleLineHorizontalRow() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            val config = WidgetConfig(appearancePreset = APPEARANCE_SEAL, densityMode = DENSITY_COMFORTABLE, fontScale = 1.4f)
+            val style = WidgetStylePolicy.resolve(WidgetSizeBucket.STANDARD_SQUARE, config.fontScale, config.densityMode)
+            val renderStyle = WidgetRenderPolicy.resolve(config, WidgetThemeResolver.resolve(context))
+            val item = WidgetRenderedItem(7, "Birthday", "In 12d", "12 days until next birthday")
+            val snapshot = WidgetContentSnapshot(
+                items = listOf(item),
+                textStyle = style,
+                renderStyle = renderStyle,
+                widthDp = 110,
+                heightDp = 110
+            )
+            val root = buildWidgetPreviewView(FrameLayout(context), snapshot)
+            val list = root.findViewById<ListView>(R.id.widget_list)
+            val row = list.adapter.getView(0, null, list) as LinearLayout
+            val value = row.findViewById<TextView>(R.id.widget_item_value)
+            val fullValuePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.valueSp, context.resources.displayMetrics)
+            val minValuePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9.5f, context.resources.displayMetrics)
+
+            assertEquals(LinearLayout.HORIZONTAL, row.orientation)
+            assertEquals(item.value, value.text.toString())
+            assertTrue("Expected shrunk value textSize (${value.textSize}) < full ($fullValuePx)", value.textSize < fullValuePx - 0.1f)
+            assertTrue("Expected shrunk value textSize (${value.textSize}) >= min ($minValuePx)", value.textSize >= minValuePx - 0.1f)
         }
     }
 
