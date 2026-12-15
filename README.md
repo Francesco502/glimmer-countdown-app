@@ -6,7 +6,7 @@
 
 **唯一正式发布渠道：GitHub Release。** 4.3.9 的唯一官方资产为 Direct APK `glimmer-countdown-4-3-9.apk`，覆盖升级基线为 4.3.8。Play flavor 仅保留用于兼容性与开发回归。
 
-最新公开版本为 `4.3.8`，已于 2026-12-13 发布。[下载 v4.3.8 APK](https://github.com/Francesco502/glimmer-countdown-app/releases/tag/v4.3.8)
+最新公开版本为 `4.3.9`，已于 2026-12-15 发布。[下载 v4.3.9 APK](https://github.com/Francesco502/glimmer-countdown-app/releases/tag/v4.3.9)
 
 ## 4.2.1 历史版本与截图
 
