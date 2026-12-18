@@ -21,8 +21,8 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = "com.example.timeapk"
 COMPONENT = PACKAGE + "/.MainActivity"
-UPGRADE_BASELINE = ("4.3.9", "39")
-UPGRADE_CANDIDATE = ("5.0.0", "40")
+UPGRADE_BASELINE = ("5.0.0", "40")
+UPGRADE_CANDIDATE = ("5.0.1", "41")
 LABELS = {
     "add": ("Add event", "Record your first event", "添加事件", "记录第一个日期"),
     "new": ("New event", "新建事件"),

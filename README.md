@@ -1,10 +1,10 @@
-# 拾光（Glimmer）5.0.0
+# 拾光（Glimmer）5.0.1
 
 拾光是一款面向 Android 的倒数日、生日与纪念日应用。它把日子整理成安静的纸笺、月历和桌面小组件，让重要时刻能被看见，也能被系统提醒与日历同步照顾到。
 
-5.0.0 为面向「东方时间器物」工艺标杆的重大升级（已于 2026-12-18 正式发布）：重构「宋韵家族视觉基线 v2.0（Song Family Baseline v2.0）」与手绘双弧青瓷徽标，将「宋题黑文」设为默认并补齐表格等宽数字与分级字距；首页去繁就简融入事件主题色点与时间温度梯度，月历居中改版为跟手翻页与地区周起始日；全面接入 `SharedTransitionLayout` 空间叙事转场、全链路触感与低延迟 `SoundPool` 器物微声；升级渐进式录入、详情岁序刻度/当日朱印仪式与三版式收藏级分享工作台；现代化重构 API 31+ `RemoteCollectionItems` 桌面小组件、修复材质与动态色隔离并支持桌面一键添加与锁屏显示；适配全应用 Edge-to-Edge、预测性返回、平板双栏与折叠屏铰链感知。[发布检查清单](docs/RELEASE_CHECKLIST.md)
+5.0.1 为基于 5.0.0 的交互与视觉精修维护版（当前为本地候选版本，尚未公开发布）：移除 5.0.0 引入的桌面列表小组件行间分隔细线（恢复透明行间距与干净留白），并将事件详情页主卡倒数切换升级为跟手 `HorizontalPager` 左右滑动（与指示圆点语义保持一致，同时兼容点按与无障碍切换），同步更新 [发布检查清单](docs/RELEASE_CHECKLIST.md) 与发布回归门禁。
 
-**唯一正式发布渠道：GitHub Release。** 5.0.0 的唯一官方资产为 Direct APK `glimmer-countdown-5-0-0.apk`，覆盖升级基线为 4.3.9。Play flavor 仅保留用于兼容性与开发回归。
+**唯一正式发布渠道：GitHub Release。** 5.0.1 的唯一官方资产为 Direct APK `glimmer-countdown-5-0-1.apk`，覆盖升级基线为 5.0.0。Play flavor 仅保留用于兼容性与开发回归。
 
 最新公开版本为 `5.0.0`，已于 2026-12-18 发布。[下载 v5.0.0 APK](https://github.com/Francesco502/glimmer-countdown-app/releases/tag/v5.0.0)
 

@@ -85,12 +85,12 @@ class UpgradeVersionTest(unittest.TestCase):
         self.assertEqual(1, len(swipes))
         self.assertIn("swipe", swipes[0])
 
-    def test_upgrade_requires_439_baseline_and_500_candidate(self):
-        self.assertEqual(("4.3.9", "39"), smoke_module.UPGRADE_BASELINE)
-        self.assertEqual(("5.0.0", "40"), smoke_module.UPGRADE_CANDIDATE)
+    def test_upgrade_requires_500_baseline_and_501_candidate(self):
+        self.assertEqual(("5.0.0", "40"), smoke_module.UPGRADE_BASELINE)
+        self.assertEqual(("5.0.1", "41"), smoke_module.UPGRADE_CANDIDATE)
         for expected in (smoke_module.UPGRADE_BASELINE, smoke_module.UPGRADE_CANDIDATE):
             smoke_module.require_version(dict(versionName=expected[0], versionCode=expected[1]), expected)
-        for name, code in (("4.3.8", "38"), ("4.3.9", "39"), ("5.0.0", "39"), ("4.3.9", "40")):
+        for name, code in (("4.3.9", "39"), ("5.0.0", "40"), ("5.0.1", "40"), ("5.0.0", "41")):
             with self.subTest(name=name, code=code), self.assertRaises(smoke_module.SmokeFailure):
                 smoke_module.require_version(dict(versionName=name, versionCode=code), smoke_module.UPGRADE_CANDIDATE)
 
@@ -167,15 +167,15 @@ class UpgradeVersionTest(unittest.TestCase):
         smoke.return_home_if_on_detail()
         self.assertEqual([], back_calls)
 
-    def test_workflow_pins_the_published_439_baseline(self):
+    def test_workflow_pins_the_published_500_baseline(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/android-apk-qa.yml").read_text(encoding="utf-8")
-        evidence = (root / "docs/releases/v4.3.9-development.md").read_text(encoding="utf-8")
-        baseline_sha256 = "d49ef9c6138e0e4c290e1bc170db85ec82d9eea106a7ca0146f8342a7094157e"
-        baseline_size = 7_605_672
-        self.assertIn("verify_apk baseline 4.3.9 39", workflow)
-        self.assertIn("verify_apk candidate 5.0.0 40", workflow)
-        self.assertIn("releases/download/v4.3.9/glimmer-countdown-4-3-9.apk", workflow)
+        evidence = (root / "docs/releases/v5.0.0-development.md").read_text(encoding="utf-8")
+        baseline_sha256 = "77e4e4688ecef65029dedb773e7bb0824078ec36f3ab1fe7401e7e4dbd0d39c7"
+        baseline_size = 7_821_704
+        self.assertIn("verify_apk baseline 5.0.0 40", workflow)
+        self.assertIn("verify_apk candidate 5.0.1 41", workflow)
+        self.assertIn("releases/download/v5.0.0/glimmer-countdown-5-0-0.apk", workflow)
         self.assertIn(baseline_sha256, workflow)
         self.assertIn(str(baseline_size), workflow)
         self.assertIn(baseline_sha256, evidence)
