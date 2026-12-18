@@ -36,7 +36,7 @@ class SettingsSelectionSemanticsContractTest {
         assertTrue(inkChoiceRow.contains(".selectableGroup()"))
         assertTrue(reminderPresetRow.contains(".selectableGroup()"))
         assertTrue(datePicker.contains(".selectableGroup()"))
-        assertTrue(displaySettings.countOccurrences("SettingsRadioGroup {") >= 2)
+        assertTrue(displaySettings.countOccurrences("SettingsRadioGroup {") >= 4)
         assertTrue(reminderLeadTimeRow.contains(".selectableGroup()"))
     }
 
@@ -54,7 +54,7 @@ class SettingsSelectionSemanticsContractTest {
             assertTrue(toggle.contains(".toggleable("))
             assertTrue(toggle.contains("value = checked"))
             assertTrue(toggle.contains("role = Role.Switch"))
-            assertTrue(toggle.contains("onValueChange = onCheckedChange"))
+            assertTrue(toggle.contains("onValueChange = onCheckedChange") || toggle.contains("onCheckedChange("))
             assertFalse(toggle.contains(".clickable("))
         }
     }
@@ -77,8 +77,8 @@ class SettingsSelectionSemanticsContractTest {
 
         val radioRowCalls = settingsSource.countOccurrences("SettingsRadioRow(")
         val explicitGroups = settingsSource.countOccurrences("SettingsRadioGroup")
-        assertTrue(radioRowCalls == 7)
-        assertTrue(explicitGroups == 6)
+        assertTrue(radioRowCalls == 8)
+        assertTrue(explicitGroups == 7)
         assertTrue(componentSource.contains("fun SettingsRadioGroup("))
         assertTrue(componentSource.contains(".selectableGroup()"))
     }

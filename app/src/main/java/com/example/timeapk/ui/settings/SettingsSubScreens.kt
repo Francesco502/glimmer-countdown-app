@@ -1,32 +1,46 @@
 package com.example.timeapk.ui.settings
 
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.*
+import com.example.timeapk.ui.common.SongMiniPreviewSurface
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.ui.components.SongDialogButton
 import com.example.timeapk.ui.components.SongFormDialog
-import com.example.timeapk.ui.common.SongMiniPreviewSurface
 import com.example.timeapk.ui.theme.ColorContrastGuardrail
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.FONT_PRESET_DEFAULT
 import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
 import com.example.timeapk.ui.theme.FONT_PRESET_SONG_TITLE_SANS_BODY
@@ -35,29 +49,43 @@ import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SERIF
 import com.example.timeapk.ui.theme.FONT_PRESET_ZCOOL_XIAOWEI
 import com.example.timeapk.ui.theme.FontPresetValues
 import com.example.timeapk.ui.theme.SongColorBoundary
-import com.example.timeapk.widget.WidgetUpdater
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.launch
 import com.example.timeapk.ui.theme.SongColorSwatch
+import com.example.timeapk.ui.theme.SongDarkBackground
+import com.example.timeapk.ui.theme.SongDarkPrimary
+import com.example.timeapk.ui.theme.SongDarkSecondary
+import com.example.timeapk.ui.theme.SongDarkSurface
+import com.example.timeapk.ui.theme.SongDarkTextOnBG
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongHexColorField
+import com.example.timeapk.ui.theme.SongLightBackground
+import com.example.timeapk.ui.theme.SongLightPrimary
+import com.example.timeapk.ui.theme.SongLightSecondary
+import com.example.timeapk.ui.theme.SongLightSurface
+import com.example.timeapk.ui.theme.SongLightTextOnBG
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
+import com.example.timeapk.ui.theme.SongPalette
 import com.example.timeapk.ui.theme.normalizeOpaqueThemeHex
 import com.example.timeapk.ui.theme.typographyForFontPreset
+import com.example.timeapk.widget.WidgetUpdater
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 
 @Composable
 fun ClassicalToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val stateDescription = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
+    val haptics = rememberSongHaptics()
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
-                onValueChange = onCheckedChange
+                onValueChange = { next ->
+                    haptics.toggle(next)
+                    onCheckedChange(next)
+                }
             )
             .semantics {
                 role = Role.Switch
@@ -72,6 +100,14 @@ fun ClassicalToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 
 private val PRESET_COLOR_HEX = SongColorBoundary.recommendedPresetHexes()
 
+private data class CuratedThemePreviewPalette(
+    val paper: Color,
+    val surface: Color,
+    val ink: Color,
+    val primary: Color,
+    val secondary: Color
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceSettingsContent(
@@ -82,6 +118,7 @@ fun AppearanceSettingsContent(
     if (app == null) return
     val prefs = app.userPrefs
     val scope = rememberCoroutineScope()
+    val haptics = rememberSongHaptics()
     fun launchAppearanceUpdate(update: suspend () -> Unit) {
         app.launchAppTask {
             update()
@@ -90,16 +127,24 @@ fun AppearanceSettingsContent(
     }
 
     val themeMode by prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = THEME_FOLLOW_SYSTEM)
+    val themePreset by prefs.themePresetFlow.collectAsStateWithLifecycle(initialValue = THEME_PRESET_XUAN)
     val customBackgroundHex by prefs.customBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
     val customSurfaceHex by prefs.customSurfaceHexFlow.collectAsStateWithLifecycle(initialValue = null)
     val customPrimaryHex by prefs.customPrimaryHexFlow.collectAsStateWithLifecycle(initialValue = null)
     val customOnBackgroundHex by prefs.customOnBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
-    val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = 4)
+    val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_FONT_PRESET)
     val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
-    val dynamicColorEnabled by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     var appBaseFontScaleDraft by remember(appBaseFontScale) { mutableFloatStateOf(appBaseFontScale) }
     var colorPickerKey by remember { mutableStateOf<String?>(null) }
     var showFontPresetDialog by remember { mutableStateOf(false) }
+
+    val resolvedDark = when (themeMode) {
+        THEME_LIGHT -> false
+        THEME_DARK -> true
+        else -> isSystemInDarkTheme()
+    }
+    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val isSoftDynamic = themePreset == THEME_PRESET_SOFT_DYNAMIC && supportsDynamic
 
     LaunchedEffect(appBaseFontScale) {
         appBaseFontScaleDraft = appBaseFontScale
@@ -135,6 +180,28 @@ fun AppearanceSettingsContent(
                 )
             }
         }
+
+        Text(
+            text = stringResource(R.string.theme_preset_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        CuratedThemePresetGrid(
+            selectedPreset = if (supportsDynamic) themePreset else themePreset.coerceAtMost(THEME_PRESET_INK_BAMBOO),
+            resolvedDark = resolvedDark,
+            supportsDynamic = supportsDynamic,
+            onSelectPreset = { preset ->
+                haptics.tick()
+                launchAppearanceUpdate {
+                    prefs.setThemePreset(preset)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+        )
+
         SettingsExpandableSection(
             title = stringResource(R.string.theme_title),
             summary = stringResource(themeModeLabelRes(themeMode)),
@@ -150,6 +217,7 @@ fun AppearanceSettingsContent(
                         label = label,
                         selected = themeMode == value,
                         onClick = {
+                            haptics.tick()
                             launchAppearanceUpdate {
                                 prefs.setThemeMode(value)
                             }
@@ -157,71 +225,87 @@ fun AppearanceSettingsContent(
                     )
                 }
             }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaSoft))
-                SettingsSwitchRow(
-                    title = stringResource(R.string.settings_dynamic_color_title),
-                    summary = stringResource(R.string.settings_dynamic_color_summary),
-                    checked = dynamicColorEnabled,
-                    onCheckedChange = { enabled -> scope.launch { prefs.setDynamicColorEnabled(enabled) } }
-                )
-            }
         }
 
         val customColorCount = listOf(customBackgroundHex, customSurfaceHex, customPrimaryHex, customOnBackgroundHex)
             .count { !it.isNullOrBlank() }
         SettingsExpandableSection(
-            title = stringResource(R.string.custom_colors_title),
+            title = stringResource(R.string.settings_custom_colors_advanced_title),
             summary = when {
-                dynamicColorEnabled -> stringResource(R.string.settings_custom_colors_dynamic_note)
+                isSoftDynamic -> stringResource(R.string.settings_custom_colors_dynamic_note)
                 customColorCount == 0 -> stringResource(R.string.settings_value_default)
                 else -> pluralStringResource(R.plurals.settings_custom_colors_count, customColorCount, customColorCount)
-            }
+            },
+            initiallyExpanded = false
         ) {
+            if (isSoftDynamic) {
+                Text(
+                    text = stringResource(R.string.settings_custom_colors_dynamic_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             CustomColorRow(
                 label = stringResource(R.string.custom_color_background),
                 currentHex = customBackgroundHex,
                 defaultColor = MaterialTheme.colorScheme.background,
-                onPick = { colorPickerKey = "background" },
-                onReset = { scope.launch { prefs.setCustomBackgroundHex(null) } }
+                onPick = { if (!isSoftDynamic) colorPickerKey = "background" },
+                onReset = {
+                    if (!isSoftDynamic) {
+                        launchAppearanceUpdate { prefs.setCustomBackgroundHex(null) }
+                    }
+                }
             )
             CustomColorRow(
                 label = stringResource(R.string.custom_color_surface),
                 currentHex = customSurfaceHex,
                 defaultColor = MaterialTheme.colorScheme.surfaceVariant,
-                onPick = { colorPickerKey = "surface" },
-                onReset = { scope.launch { prefs.setCustomSurfaceHex(null) } }
+                onPick = { if (!isSoftDynamic) colorPickerKey = "surface" },
+                onReset = {
+                    if (!isSoftDynamic) {
+                        launchAppearanceUpdate { prefs.setCustomSurfaceHex(null) }
+                    }
+                }
             )
             CustomColorRow(
                 label = stringResource(R.string.custom_color_primary),
                 currentHex = customPrimaryHex,
                 defaultColor = MaterialTheme.colorScheme.primary,
-                onPick = { colorPickerKey = "primary" },
-                onReset = { scope.launch { prefs.setCustomPrimaryHex(null) } }
+                onPick = { if (!isSoftDynamic) colorPickerKey = "primary" },
+                onReset = {
+                    if (!isSoftDynamic) {
+                        launchAppearanceUpdate { prefs.setCustomPrimaryHex(null) }
+                    }
+                }
             )
             CustomColorRow(
                 label = stringResource(R.string.custom_color_on_background),
                 currentHex = customOnBackgroundHex,
                 defaultColor = MaterialTheme.colorScheme.onBackground,
                 showBorder = true,
-                onPick = { colorPickerKey = "on_background" },
-                onReset = { scope.launch { prefs.setCustomOnBackgroundHex(null) } }
+                onPick = { if (!isSoftDynamic) colorPickerKey = "on_background" },
+                onReset = {
+                    if (!isSoftDynamic) {
+                        launchAppearanceUpdate { prefs.setCustomOnBackgroundHex(null) }
+                    }
+                }
             )
         }
 
         colorPickerKey?.let { key ->
             val (label, setter) = when (key) {
                 "background" -> stringResource(R.string.custom_color_background) to { hex: String ->
-                    scope.launch { prefs.setCustomBackgroundHex(hex) }
+                    launchAppearanceUpdate { prefs.setCustomBackgroundHex(hex) }
                 }
                 "surface" -> stringResource(R.string.custom_color_surface) to { hex: String ->
-                    scope.launch { prefs.setCustomSurfaceHex(hex) }
+                    launchAppearanceUpdate { prefs.setCustomSurfaceHex(hex) }
                 }
                 "primary" -> stringResource(R.string.custom_color_primary) to { hex: String ->
-                    scope.launch { prefs.setCustomPrimaryHex(hex) }
+                    launchAppearanceUpdate { prefs.setCustomPrimaryHex(hex) }
                 }
                 "on_background" -> stringResource(R.string.custom_color_on_background) to { hex: String ->
-                    scope.launch { prefs.setCustomOnBackgroundHex(hex) }
+                    launchAppearanceUpdate { prefs.setCustomOnBackgroundHex(hex) }
                 }
                 else -> return@let
             }
@@ -274,7 +358,7 @@ fun AppearanceSettingsContent(
                                 )
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = com.example.timeapk.ui.theme.SongDesignTokens.BorderAlphaStrong))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong))
                         SongHexColorField(
                             value = customHexInput,
                             onValueChange = {
@@ -326,9 +410,10 @@ fun AppearanceSettingsContent(
             FontPresetPickerDialog(
                 selectedPreset = fontPreset,
                 onPresetSelected = { preset ->
+                    haptics.tick()
                     scope.launch {
                         prefs.setFontPreset(preset)
-                        com.example.timeapk.widget.WidgetUpdater.refreshCountdownWidgets(context.applicationContext)
+                        WidgetUpdater.refreshCountdownWidgets(context.applicationContext)
                     }
                     showFontPresetDialog = false
                 },
@@ -361,9 +446,12 @@ fun AppearanceSettingsContent(
             )
         }
 
+        val fontScalePercent = (appBaseFontScaleDraft * 100).roundToInt()
+        val fontScaleSummary = stringResource(R.string.settings_font_scale_summary, fontScalePercent)
+        val fontScaleSliderCd = stringResource(R.string.settings_app_font_scale_slider_cd)
         SettingsExpandableSection(
             title = stringResource(R.string.settings_typography_scale_title),
-            summary = stringResource(R.string.settings_font_scale_summary, (appBaseFontScaleDraft * 100).roundToInt())
+            summary = fontScaleSummary
         ) {
             Text(
                 text = stringResource(R.string.settings_app_font_scale_title),
@@ -371,7 +459,7 @@ fun AppearanceSettingsContent(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(R.string.settings_font_scale_summary, (appBaseFontScaleDraft * 100).roundToInt()),
+                text = fontScaleSummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)
@@ -386,12 +474,19 @@ fun AppearanceSettingsContent(
                 },
                 valueRange = SongDesignTokens.BaseFontScaleMin..SongDesignTokens.BaseFontScaleMax,
                 onValueChangeFinished = {
+                    haptics.tick()
                     scope.launch { prefs.setAppBaseFontScale(appBaseFontScaleDraft) }
                 },
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .semantics {
+                        contentDescription = fontScaleSliderCd
+                        stateDescription = fontScaleSummary
+                    }
             )
             TextButton(
                 onClick = {
+                    haptics.tick()
                     appBaseFontScaleDraft = 1f
                     scope.launch { prefs.setAppBaseFontScale(1f) }
                 }
@@ -400,6 +495,262 @@ fun AppearanceSettingsContent(
             }
         }
     }
+}
+
+@Composable
+private fun CuratedThemePresetGrid(
+    selectedPreset: Int,
+    resolvedDark: Boolean,
+    supportsDynamic: Boolean,
+    onSelectPreset: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val presets = remember(supportsDynamic) {
+        buildList {
+            add(THEME_PRESET_XUAN)
+            add(THEME_PRESET_CELADON)
+            add(THEME_PRESET_INK_BAMBOO)
+            if (supportsDynamic) add(THEME_PRESET_SOFT_DYNAMIC)
+        }
+    }
+    Column(
+        modifier = modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        presets.chunked(2).forEach { rowPresets ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowPresets.forEach { preset ->
+                    CuratedThemeCard(
+                        preset = preset,
+                        selected = selectedPreset == preset,
+                        resolvedDark = resolvedDark,
+                        onClick = { onSelectPreset(preset) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowPresets.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedThemeCard(
+    preset: Int,
+    selected: Boolean,
+    resolvedDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val palette = remember(preset, resolvedDark, context) {
+        curatedThemePreviewPalette(context, preset, resolvedDark)
+    }
+    val label = stringResource(themePresetLabelRes(preset))
+    val selectedState = stringResource(R.string.settings_theme_preset_selected)
+    val shape = RoundedCornerShape(SongDesignTokens.RadiusMd.dp)
+    val borderStroke = if (selected) {
+        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(
+            SongDesignTokens.BorderWidth.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
+        )
+    }
+
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .semantics(mergeDescendants = true) {
+                if (selected) stateDescription = selectedState
+            },
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        border = borderStroke,
+        shadowElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(SongDesignTokens.RadiusSm.dp))
+                    .background(palette.paper)
+                    .border(
+                        SongDesignTokens.BorderWidth.dp,
+                        palette.ink.copy(alpha = 0.16f),
+                        RoundedCornerShape(SongDesignTokens.RadiusSm.dp)
+                    )
+                    .padding(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(palette.ink.copy(alpha = 0.78f))
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.primary)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.secondary)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(SongDesignTokens.RadiusXs.dp))
+                            .background(palette.surface)
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(1.5.dp))
+                                .background(palette.ink.copy(alpha = 0.34f))
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    SongLineIcon(
+                        kind = SongLineIconKind.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = 16.dp
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun curatedThemePreviewPalette(
+    context: android.content.Context,
+    preset: Int,
+    dark: Boolean
+): CuratedThemePreviewPalette {
+    return when (preset) {
+        THEME_PRESET_CELADON -> if (dark) {
+            CuratedThemePreviewPalette(
+                paper = Color(0xFF17201E),
+                surface = Color(0xFF1F2A27),
+                ink = SongPalette.DarkInk,
+                primary = SongPalette.CeladonBright,
+                secondary = SongPalette.BambooOnDark
+            )
+        } else {
+            CuratedThemePreviewPalette(
+                paper = SongPalette.CeladonPaper,
+                surface = SongPalette.CeladonSurface,
+                ink = SongPalette.Ink,
+                primary = SongPalette.Celadon,
+                secondary = SongPalette.Jade
+            )
+        }
+        THEME_PRESET_INK_BAMBOO -> if (dark) {
+            CuratedThemePreviewPalette(
+                paper = Color(0xFF181F1B),
+                surface = Color(0xFF202924),
+                ink = SongPalette.DarkInk,
+                primary = SongPalette.BambooOnDark,
+                secondary = SongPalette.CeladonBright
+            )
+        } else {
+            CuratedThemePreviewPalette(
+                paper = SongPalette.BambooPaper,
+                surface = SongPalette.BambooSurface,
+                ink = SongPalette.Ink,
+                primary = SongPalette.BambooPrimary,
+                secondary = SongPalette.Celadon
+            )
+        }
+        THEME_PRESET_SOFT_DYNAMIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val basePaper = if (dark) SongDarkBackground else SongLightBackground
+            val baseSurface = if (dark) SongDarkSurface else SongLightSurface
+            val baseInk = if (dark) SongDarkTextOnBG else SongLightTextOnBG
+            val basePrimary = if (dark) SongDarkPrimary else SongLightPrimary
+            val baseSecondary = if (dark) SongDarkSecondary else SongLightSecondary
+            val paperTintStrength = if (dark) 0.10f else 0.08f
+            CuratedThemePreviewPalette(
+                paper = lerp(basePaper, dynamic.primary, paperTintStrength),
+                surface = lerp(baseSurface, dynamic.primary, paperTintStrength * 0.7f),
+                ink = baseInk,
+                primary = lerp(dynamic.primary, basePrimary, 0.18f),
+                secondary = lerp(dynamic.secondary, baseSecondary, 0.18f)
+            )
+        } else {
+            CuratedThemePreviewPalette(
+                paper = if (dark) SongDarkBackground else SongLightBackground,
+                surface = if (dark) SongDarkSurface else SongLightSurface,
+                ink = if (dark) SongDarkTextOnBG else SongLightTextOnBG,
+                primary = if (dark) SongDarkPrimary else SongLightPrimary,
+                secondary = if (dark) SongDarkSecondary else SongLightSecondary
+            )
+        }
+        else -> CuratedThemePreviewPalette(
+            paper = if (dark) SongDarkBackground else SongLightBackground,
+            surface = if (dark) SongDarkSurface else SongLightSurface,
+            ink = if (dark) SongDarkTextOnBG else SongLightTextOnBG,
+            primary = if (dark) SongDarkPrimary else SongLightPrimary,
+            secondary = if (dark) SongDarkSecondary else SongLightSecondary
+        )
+    }
+}
+
+internal fun themePresetLabelRes(themePreset: Int): Int = when (themePreset) {
+    THEME_PRESET_CELADON -> R.string.theme_preset_celadon
+    THEME_PRESET_INK_BAMBOO -> R.string.theme_preset_ink_bamboo
+    THEME_PRESET_SOFT_DYNAMIC -> R.string.theme_preset_soft_dynamic
+    else -> R.string.theme_preset_xuan
 }
 
 internal fun themeModeLabelRes(themeMode: Int): Int = when (themeMode) {

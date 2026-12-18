@@ -775,5 +775,9 @@
     <string name="notification_action_snooze_1h">Snooze 1h</string>
     <string name="notification_action_share">Share</string>
     <string name="notification_action_archive">Archive</string>
+    <!-- v5.0 settings-curated -->
+    <string name="settings_custom_colors_advanced_title">Advanced custom palette</string>
+    <string name="settings_app_font_scale_slider_cd">App font scale</string>
+    <string name="settings_theme_preset_selected">Selected</string>
 </resources>
 

@@ -3,7 +3,7 @@ package com.example.timeapk.ui.settings
 import androidx.core.net.toUri
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -16,10 +16,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -128,11 +131,33 @@ fun AboutSettingsContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val brandShape = RoundedCornerShape(SongDesignTokens.RadiusLg.dp)
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val emblemBg = if (isDark) Color(0xFF1B2220) else Color(0xFFF6F3EB)
+                val emblemInk = if (isDark) Color(0xFFEEECE3) else Color(0xFF242E2A)
+                val emblemCeladon = if (isDark) Color(0xFF8BB3B8) else Color(0xFF3E6675)
+                val inkPath = remember {
+                    PathParser().parsePathString(
+                        "M 824.66,290.57 C 962.65,383.65 1020.46,558.11 965.36,715.17 " +
+                            "C 910.26,872.23 756.12,972.33 590.22,958.79 " +
+                            "C 424.33,945.24 288.46,821.47 259.56,657.56 " +
+                            "C 326.42,755.43 439.77,810.98 558.08,803.86 " +
+                            "C 676.40,796.73 782.27,727.98 836.90,622.79 " +
+                            "C 891.53,517.61 886.88,391.46 824.66,290.57 Z"
+                    ).toPath()
+                }
+                val celadonPath = remember {
+                    PathParser().parsePathString(
+                        "M 670.00,352.00 C 638.00,460.00 514.00,620.00 354.00,620.00 " +
+                            "C 322.00,620.00 302.00,610.00 302.00,594.00 " +
+                            "C 302.00,570.00 328.00,542.00 362.00,542.00 " +
+                            "C 490.00,542.00 602.00,460.00 670.00,352.00 Z"
+                    ).toPath()
+                }
                 Box(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(brandShape)
-                        .background(colorResource(R.color.logo_background), brandShape)
+                        .background(emblemBg, brandShape)
                         .border(
                             BorderStroke(
                                 SongDesignTokens.BorderWidth.dp,
@@ -142,11 +167,12 @@ fun AboutSettingsContent(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_launcher_foreground),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        scale(scale = size.minDimension / 1254f, pivot = Offset.Zero) {
+                            drawPath(path = inkPath, color = emblemInk)
+                            drawPath(path = celadonPath, color = emblemCeladon)
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(

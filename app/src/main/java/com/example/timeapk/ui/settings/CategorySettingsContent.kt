@@ -55,6 +55,7 @@ import com.example.timeapk.data.CATEGORY_NAME_MAX_LENGTH
 import com.example.timeapk.data.Category
 import com.example.timeapk.data.DEFAULT_MILESTONE_DAYS
 import com.example.timeapk.data.LANG_EN
+import com.example.timeapk.data.THEME_PRESET_XUAN
 import com.example.timeapk.data.normalizeCategoryName
 import com.example.timeapk.ui.common.CategoryColorChoices
 import com.example.timeapk.ui.common.LocalCustomCategories
@@ -62,6 +63,7 @@ import com.example.timeapk.ui.common.categoryOptions
 import com.example.timeapk.ui.components.SongConfirmDialog
 import com.example.timeapk.ui.components.SongDialogButton
 import com.example.timeapk.ui.components.SongFormDialog
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.SongColorSwatch
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
@@ -82,8 +84,8 @@ internal fun rememberSettingsCategorySummaries(): Map<SettingsCategory, String> 
     val prefs = app.userPrefs
     val update = visibleAutomaticUpdate(app)
     val themeMode by prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = 0)
-    val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = 4)
-    val dynamicColor by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    val themePreset by prefs.themePresetFlow.collectAsStateWithLifecycle(initialValue = THEME_PRESET_XUAN)
+    val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_FONT_PRESET)
     val languageMode by prefs.languageModeFlow.collectAsStateWithLifecycle(initialValue = 0)
     val homeDensityMode by prefs.homeDensityModeFlow.collectAsStateWithLifecycle(initialValue = 1)
     val defaultRemind by prefs.defaultEventRemindEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
@@ -105,9 +107,9 @@ internal fun rememberSettingsCategorySummaries(): Map<SettingsCategory, String> 
         widgetCount = CountdownAppWidgetProvider.getAppWidgetIds(context, manager).size +
             SingleEventWidgetProvider.getAppWidgetIds(context, manager).size
     }
-    val appearance = listOfNotNull(
+    val appearance = listOf(
         stringResource(themeModeLabelRes(themeMode)),
-        stringResource(R.string.settings_dynamic_color_short).takeIf { dynamicColor },
+        stringResource(themePresetLabelRes(themePreset)),
         fontPresetTitle(fontPreset)
     ).joinToString(" · ")
     val display = listOf(

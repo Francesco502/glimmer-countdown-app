@@ -15,6 +15,9 @@ class SettingsStructureTest {
         )
 
         assertTrue(appearance.countOccurrences("SettingsExpandableSection(") == 3)
+        assertTrue(appearance.contains("CuratedThemePresetGrid("))
+        assertTrue(appearance.contains("settings_custom_colors_advanced_title"))
+        assertTrue(appearance.contains("settings_app_font_scale_slider_cd"))
         assertTrue(appearance.contains("SettingsPressableRow(onClick = { showFontPresetDialog = true })"))
         assertTrue(appearance.contains("FontPresetPickerDialog("))
         assertTrue(appearance.contains("showFontPresetDialog"))
@@ -368,11 +371,38 @@ class SettingsStructureTest {
         assertTrue(display.contains("settings_display_section_language_title"))
         assertTrue(display.contains("settings_display_section_home_title"))
         assertTrue(display.contains("settings_display_section_date_title"))
+        assertTrue(display.contains("calendar_week_start_title"))
         assertTrue(display.contains("settings_motion_sound_title"))
+        assertTrue(display.contains("SongSoundscape.preview("))
         assertTrue(display.contains("SettingsSwitchRow("))
         assertFalse(display.contains("ClassicalToggle("))
         assertFalse(display.contains("SettingsExpandableSection("))
         assertFalse(display.contains("SettingsGroupHeader(title = stringResource(R.string.settings_category_display_title))"))
+    }
+
+    @Test
+    fun settingsScreenSupportsTwoPaneTabletPredictiveBackAndGroupedCards() {
+        val screen = readSource("ui/settings/SettingsScreen.kt")
+        val components = readSource("ui/settings/SettingsComponents.kt")
+        val about = readSource("ui/settings/AboutSettingsContent.kt")
+
+        assertTrue(screen.contains("windowWidthClassFor("))
+        assertTrue(screen.contains("WindowWidthClass.Expanded"))
+        assertTrue(screen.contains("SettingsCategory.APPEARANCE"))
+        assertTrue(screen.contains("PredictiveBackHandler("))
+        assertTrue(screen.contains("AnimatedContent("))
+        assertTrue(screen.contains("AnimationSpecs.lateralTweenIntOffset()"))
+        assertTrue(screen.contains("SongPaperSurface("))
+        assertTrue(screen.contains("InkRuleLine("))
+
+        assertTrue(components.contains("MaterialTheme.colorScheme.secondary.copy(alpha = 0.88f)"))
+        assertTrue(components.contains("AnimatedVisibility("))
+        assertTrue(components.contains("semantics { heading() }"))
+        assertFalse(components.contains(".heightIn(min = 44.dp)"))
+
+        assertTrue(about.contains("MaterialTheme.colorScheme.background.luminance() < 0.5f"))
+        assertTrue(about.contains("PathParser()"))
+        assertFalse(about.contains("colorResource(R.color.logo_background)"))
     }
 
     @Test
