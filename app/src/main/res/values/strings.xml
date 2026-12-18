@@ -715,5 +715,19 @@
     <string name="notification_action_archive">归档</string>
     <!-- v5.0 home-calendar -->
     <string name="home_settings_update_cd">%1$s，%2$s</string>
+    <!-- v5.0 detail-entry-share -->
+    <string name="event_entry_more_options">更多定制</string>
+    <string name="event_entry_more_options_summary">日程同步、主题色、配图与备注</string>
+    <string name="detail_today_share_cta">留作分享笺</string>
+    <string name="detail_cycle_progress_caption">本周期已过 %1$d%%</string>
+    <string name="detail_milestone_progress_caption">距%1$s · %2$d%%</string>
+    <string name="detail_countdown_progress_caption">距这一天 · %1$d%%</string>
+    <string name="detail_section_overview">岁月详情</string>
+    <string name="share_paper_label">纸笺底色</string>
+    <string name="share_layout_label">版式</string>
+    <string name="share_layout_classic">素雅单笺</string>
+    <string name="share_layout_framed_photo">映画折枝</string>
+    <string name="share_layout_story">长卷竖屏</string>
+    <string name="share_options_label">附注</string>
 </resources>
 

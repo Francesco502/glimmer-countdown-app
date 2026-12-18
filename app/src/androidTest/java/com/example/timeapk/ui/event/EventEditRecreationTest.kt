@@ -133,12 +133,14 @@ class EventEditRecreationTest {
     fun editableFieldsExposeTheirVisibleLabelsToAccessibilityServices() {
         val editDescription = composeRule.activity.getString(R.string.cd_edit)
         val titleLabel = composeRule.activity.getString(R.string.field_title)
+        val moreOptionsLabel = composeRule.activity.getString(R.string.event_entry_more_options)
         val noteLabel = composeRule.activity.getString(R.string.field_note)
 
         openSeededEvent()
         composeRule.onNodeWithContentDescription(editDescription).performClick()
 
         composeRule.onNodeWithContentDescription(titleLabel).assertExists()
+        composeRule.onNodeWithText(moreOptionsLabel).performClick()
         composeRule.onNodeWithContentDescription(noteLabel).assertExists()
     }
 

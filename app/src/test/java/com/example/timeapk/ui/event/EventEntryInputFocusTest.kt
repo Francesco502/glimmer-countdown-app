@@ -79,6 +79,23 @@ class EventEntryInputFocusTest {
         assertTrue(viewModelSource.contains("markPrepared(requestedKey)"))
     }
 
+    @Test
+    fun predictiveBackOnlyInterceptsWhenUnsavedChangesExistAndPostSavePlaysFeedback() {
+        val screenSource = readSource("ui/event/EventEntryScreen.kt")
+        val formSource = readSource("ui/event/EventEntryFormSections.kt")
+
+        assertTrue(screenSource.contains("BackHandler(enabled = hasUnsavedChanges && !showDiscardChangesDialog && permissionDialog == null)"))
+        assertTrue(screenSource.contains("LaunchedEffect(saveResult)"))
+        assertTrue(screenSource.contains("soundscape.play(SongSoundEffect.Commit)"))
+        assertTrue(screenSource.contains("haptics.confirm()"))
+        assertTrue(screenSource.contains("haptics.reject()"))
+        assertTrue(screenSource.contains("role = Role.Button"))
+        assertTrue(formSource.contains("SongDateBottomSheetPicker("))
+        assertTrue(formSource.contains("SettingsSwitchRow("))
+        assertTrue(formSource.contains("SongInkExpandableSection("))
+        assertTrue(formSource.contains("liveRegion = LiveRegionMode.Polite"))
+    }
+
     private fun readSource(relative: String): String {
         if (relative == "ui/event/EventEntryScreen.kt") return com.example.timeapk.EventEntrySourceFiles.combined()
         val direct = File("src/main/java/com/example/timeapk/$relative")

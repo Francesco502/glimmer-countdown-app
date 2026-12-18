@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -27,8 +33,12 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,7 +74,7 @@ import com.example.timeapk.data.REPEAT_YEARLY
 import com.example.timeapk.data.sanitizeReminderTimeMinutesOfDay
 import com.example.timeapk.ui.components.PermissionActionDialog
 import com.example.timeapk.ui.components.PermissionDialogSpec
-import com.example.timeapk.ui.components.SongDateWheelPickerDialog
+import com.example.timeapk.ui.components.SongDateBottomSheetPicker
 import com.example.timeapk.ui.components.SongDialogButton
 import com.example.timeapk.ui.components.SongFormDialog
 import com.example.timeapk.ui.components.SongWheelPickerDialog
@@ -73,11 +83,13 @@ import com.example.timeapk.ui.common.CategoryColorChoices
 import com.example.timeapk.ui.common.EventImageStore
 import com.example.timeapk.ui.common.categoryOptions
 import com.example.timeapk.ui.common.rememberEventImage
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.data.CATEGORY_NAME_MAX_LENGTH
 import com.example.timeapk.data.normalizeCategoryName
 import androidx.activity.result.PickVisualMediaRequest
 import kotlinx.coroutines.launch
-import com.example.timeapk.ui.settings.ClassicalToggle
+import com.example.timeapk.ui.settings.SettingsSwitchRow
+import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.SongColorSwatch
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongFilterChip
@@ -100,6 +112,7 @@ fun EventInputForm(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val haptics = rememberSongHaptics()
     val latestEventDetails by rememberUpdatedState(eventDetails)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val calendarPermissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
@@ -133,7 +146,7 @@ fun EventInputForm(
     var showDatePicker by remember { mutableStateOf(false) }
 
     if (showDatePicker) {
-        SongDateWheelPickerDialog(
+        SongDateBottomSheetPicker(
             initialDateMillis = eventDetails.date,
             initialIsLunar = eventDetails.isLunar,
             title = stringResource(R.string.field_date),
@@ -516,51 +529,18 @@ fun EventInputForm(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.field_remind),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                ClassicalToggle(
-                    checked = eventDetails.remindEnabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled) {
-                            requestNotificationAccessForToggle()
-                        } else {
-                            onValueChange(eventDetails.copy(remindEnabled = enabled))
-                        }
+            SettingsSwitchRow(
+                title = stringResource(R.string.field_remind),
+                checked = eventDetails.remindEnabled,
+                onCheckedChange = { enabled ->
+                    haptics.toggle(enabled)
+                    if (enabled) {
+                        requestNotificationAccessForToggle()
+                    } else {
+                        onValueChange(eventDetails.copy(remindEnabled = false))
                     }
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.sync_to_schedule),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
                 }
-                ClassicalToggle(
-                    checked = eventDetails.syncToScheduleEnabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled) {
-                            requestCalendarAccessForToggle()
-                        } else {
-                            onValueChange(eventDetails.copy(syncToScheduleEnabled = false))
-                        }
-                    }
-                )
-            }
+            )
 
             if (eventDetails.remindEnabled || eventDetails.syncToScheduleEnabled) {
                 SongInkChoiceRow(
@@ -599,9 +579,45 @@ fun EventInputForm(
             }
         }
 
-        SongInkSection(
-            title = stringResource(R.string.event_entry_section_appearance)
+        val isEditingExisting = eventDetails.id != 0
+        val hasOptionalCustomizations = eventDetails.colorHex != null ||
+            eventDetails.imagePath != null ||
+            eventDetails.syncToScheduleEnabled ||
+            eventDetails.note.isNotBlank()
+        var moreOptionsExpanded by rememberSaveable(eventDetails.id) {
+            mutableStateOf(isEditingExisting && hasOptionalCustomizations)
+        }
+        LaunchedEffect(isEditingExisting, hasOptionalCustomizations) {
+            if (isEditingExisting && hasOptionalCustomizations) {
+                moreOptionsExpanded = true
+            }
+        }
+
+        SongInkExpandableSection(
+            title = stringResource(R.string.event_entry_more_options),
+            summary = stringResource(R.string.event_entry_more_options_summary),
+            expanded = moreOptionsExpanded,
+            onToggle = {
+                haptics.tick()
+                moreOptionsExpanded = !moreOptionsExpanded
+            }
         ) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.sync_to_schedule),
+                checked = eventDetails.syncToScheduleEnabled,
+                onCheckedChange = { enabled ->
+                    haptics.toggle(enabled)
+                    if (enabled) {
+                        requestCalendarAccessForToggle()
+                    } else {
+                        onValueChange(eventDetails.copy(syncToScheduleEnabled = false))
+                    }
+                }
+            )
+            HorizontalDivider(
+                thickness = SongDesignTokens.BorderWidth.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)
+            )
             Text(
                 stringResource(R.string.event_theme_color_summary),
                 style = MaterialTheme.typography.bodySmall,
@@ -672,11 +688,10 @@ fun EventInputForm(
                     onValueChange(eventDetails.copy(imagePath = null))
                 }
             )
-        }
-
-        SongInkSection(
-            title = stringResource(R.string.field_note)
-        ) {
+            HorizontalDivider(
+                thickness = SongDesignTokens.BorderWidth.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)
+            )
             SongInkTextField(
                 value = eventDetails.note,
                 onValueChange = { onValueChange(eventDetails.copy(note = it)) },
@@ -741,7 +756,8 @@ private fun EventImagePickerRow(
             Text(
                 text = stringResource(R.string.event_entry_image_failed),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
     }
@@ -857,6 +873,104 @@ private fun songColorDisplayName(nameKey: String): String {
         "tea_brown" -> stringResource(R.string.song_color_tea_brown)
         "lotus_mauve" -> stringResource(R.string.song_color_lotus_mauve)
         else -> nameKey
+    }
+}
+
+@Composable
+private fun SongInkExpandableSection(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(3.dp)
+    val stateText = stringResource(
+        if (expanded) R.string.settings_section_state_expanded else R.string.settings_section_state_collapsed
+    )
+    val toggleDescription = stringResource(
+        if (expanded) R.string.settings_section_collapse else R.string.settings_section_expand
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.22f), shape)
+            .border(
+                width = SongDesignTokens.BorderWidth.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f),
+                shape = shape
+            )
+    ) {
+        SongPaperTextureOverlay(
+            modifier = Modifier.matchParentSize(),
+            paperTextureAlpha = 0.012f
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(SongDesignTokens.BorderWidth.dp)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f))
+        )
+        Column(
+            modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 15.dp, bottom = if (expanded) 15.dp else 6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        stateDescription = stateText
+                    }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!expanded && summary.isNotBlank()) {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
+                SongLineIcon(
+                    kind = if (expanded) SongLineIconKind.ChevronUp else SongLineIconKind.ChevronDown,
+                    contentDescription = toggleDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = 20.dp
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(AnimationSpecs.smallTween()) + expandVertically(),
+                exit = fadeOut(AnimationSpecs.microTween()) + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(
+                        thickness = SongDesignTokens.BorderWidth.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)
+                    )
+                    content()
+                }
+            }
+        }
     }
 }
 
@@ -1003,7 +1117,9 @@ private fun SongInkTextField(
                 text = errorText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
     }

@@ -44,6 +44,8 @@ class EventShareCardPolicyTest {
         assertTrue(rendererSource.contains("drawText"))
         assertTrue(rendererSource.contains("SHARE_IMAGE_WIDTH_PX = 1080"))
         assertTrue(rendererSource.contains("SHARE_IMAGE_HEIGHT_PX = 1350"))
+        assertTrue(rendererSource.contains("SHARE_STORY_HEIGHT_PX = 1920"))
+        assertFalse(rendererSource.contains("PAPER_TEXTURE_POINTS"))
         assertTrue(storeSource.contains("FileProvider.getUriForFile("))
         assertTrue(storeSource.contains("Intent.ACTION_SEND"))
         assertTrue(storeSource.contains("MediaStore.Images.Media"))
