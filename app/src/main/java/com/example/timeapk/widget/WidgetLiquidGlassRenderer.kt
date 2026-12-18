@@ -30,10 +30,10 @@ internal data class WidgetLiquidGlassSpec(
  * convex interior sheen for Liquid Glass widgets within RemoteViews bitmap limits.
  */
 internal object WidgetLiquidGlassRenderer {
-    const val MAX_PIXELS = 90_000
+    const val MAX_PIXELS = 180_000
     private const val MAX_RENDER_SCALE = 2.0f
     private const val MIN_SIDE_PX = 24
-    private const val CACHE_MAX_BYTES = 2 * 1024 * 1024
+    private const val CACHE_MAX_BYTES = 4 * 1024 * 1024
 
     private val bitmapCache = object : LruCache<String, Bitmap>(CACHE_MAX_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount

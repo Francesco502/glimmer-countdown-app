@@ -12,16 +12,18 @@ import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import com.example.timeapk.AppShortcutManager
 import com.example.timeapk.MainActivity
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.ui.home.toEventUiState
-import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.sanitizeFontPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /**
  * 单事件大数字小组件：显示一个选定事件（或最近事件）的天数。
@@ -30,6 +32,10 @@ import java.time.LocalDate
 class SingleEventWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val REQUEST_CODE_BASE = 60_000
+        private const val QUICK_ADD_REQUEST_CODE_BASE = 70_000
+        private const val CYCLE_MODE_REQUEST_CODE_BASE = 80_000
+        internal const val ACTION_CYCLE_DISPLAY_MODE =
+            "com.example.timeapk.action.CYCLE_SINGLE_EVENT_DISPLAY_MODE"
 
         fun getAppWidgetIds(
             context: Context,
@@ -61,6 +67,7 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val prefs = app.userPrefs
             val milestones = prefs.customMilestonesFlow.first()
             val smartMilestones = prefs.smartMilestonesEnabledFlow.first()
+            val showMilestone = prefs.showMilestoneFlow.first()
             val pinned = prefs.pinnedEventIdsFlow.first()
             val dateFormatMode = prefs.dateFormatModeFlow.first()
             val fontPreset = prefs.fontPresetFlow.first()
@@ -70,15 +77,25 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val repository = WidgetConfigRepository(context)
             val config = repository.getDefaultConfig().sanitize()
             val configurations = repository.getAllSingleEventConfigurations()
-            val theme = WidgetThemeResolver.resolve(context)
+            val theme = WidgetThemeResolver.resolveFromPreferences(context)
             val today = LocalDate.now()
             val localizedContext = widgetLanguageContext(context)
             ids.forEach { appWidgetId ->
                 val instance = configurations[appWidgetId] ?: SingleEventWidgetConfiguration(SINGLE_EVENT_FOLLOW_NEAREST)
                 val target = SingleEventWidgetPolicy.resolveTarget(states, instance.selection, today, pinned)
-                val text = target?.let { SingleEventWidgetPolicy.buildText(localizedContext, it, dateFormatMode) }
-                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
                 val effectiveConfig = instance.appearance ?: config
+                val displayMode = instance.displayMode ?: effectiveConfig.displayMode
+                val text = target?.let {
+                    SingleEventWidgetPolicy.buildText(
+                        context = localizedContext,
+                        state = it,
+                        dateFormatMode = dateFormatMode,
+                        displayMode = displayMode,
+                        showMilestone = showMilestone,
+                        today = today
+                    )
+                }
+                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
                 val (widthDp, heightDp) = WidgetSizeBucket.resolveRenderSizeDp(
                     context = context,
                     options = options,
@@ -101,7 +118,7 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             widthDp: Int,
             heightDp: Int,
             attachClickIntent: Boolean = true,
-            fontPreset: Int = FONT_PRESET_NOTO_SERIF_SC
+            fontPreset: Int = DEFAULT_FONT_PRESET
         ): RemoteViews {
             val safeWidthDp = widthDp.coerceAtLeast(1)
             val safeHeightDp = heightDp.coerceAtLeast(1)
@@ -109,7 +126,14 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val sanitizedFontPreset = sanitizeFontPreset(fontPreset)
             val style = WidgetRenderPolicy.resolve(cleanConfig, theme)
             val layout = WidgetRenderPolicy.resolveSingleEventLayoutResId(cleanConfig)
+            val padDp = SingleEventWidgetPolicy.containerPaddingDp(safeWidthDp, safeHeightDp)
+            val padPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                padDp.toFloat(),
+                context.resources.displayMetrics
+            ).roundToInt()
             return RemoteViews(context.packageName, layout).apply {
+                setViewPadding(R.id.widget_root, padPx, padPx, padPx, padPx)
                 setWidgetBackground(context, style, safeWidthDp, safeHeightDp)
                 setWidgetTextColors(
                     context, style,
@@ -119,7 +143,14 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                 )
                 val scale = cleanConfig.fontScale
                 val fallbackNumberSp = if (text?.isToday == true) {
-                    SingleEventWidgetPolicy.todayTextSp(context, text.number, safeWidthDp, safeHeightDp, scale)
+                    SingleEventWidgetPolicy.todayTextSp(
+                        context = context,
+                        text = text.number,
+                        widthDp = safeWidthDp,
+                        heightDp = safeHeightDp,
+                        fontScale = scale,
+                        paddingDp = padDp.toFloat()
+                    )
                 } else {
                     SingleEventWidgetPolicy.fitNumberTextSp(
                         context = context,
@@ -127,11 +158,26 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                         unitText = text?.unit.orEmpty(),
                         widthDp = safeWidthDp,
                         heightDp = safeHeightDp,
-                        fontScale = scale
+                        fontScale = scale,
+                        paddingDp = padDp.toFloat()
                     )
                 }
+                val titleSp = SingleEventWidgetPolicy.fitTitleTextSp(
+                    context = context,
+                    title = text?.title.orEmpty(),
+                    widthDp = safeWidthDp,
+                    heightDp = safeHeightDp,
+                    paddingDp = padDp,
+                    fontScale = scale
+                )
+                val labelSp = SingleEventWidgetPolicy.labelTextSp(safeWidthDp, safeHeightDp, scale)
+                val dateSp = SingleEventWidgetPolicy.dateTextSp(safeWidthDp, safeHeightDp, scale)
                 setTextViewTextSize(R.id.single_number, TypedValue.COMPLEX_UNIT_SP, fallbackNumberSp)
-                setTextViewTextSize(R.id.single_title, TypedValue.COMPLEX_UNIT_SP, 14f * scale)
+                setTextViewTextSize(R.id.single_title, TypedValue.COMPLEX_UNIT_SP, titleSp)
+                setInt(R.id.single_title, "setMaxLines", SingleEventWidgetPolicy.titleMaxLines(safeWidthDp, safeHeightDp))
+                setTextViewTextSize(R.id.single_label, TypedValue.COMPLEX_UNIT_SP, labelSp)
+                setTextViewTextSize(R.id.single_date, TypedValue.COMPLEX_UNIT_SP, dateSp)
+
                 if (text == null) {
                     setContentDescription(R.id.widget_root, context.getString(R.string.home_empty_title))
                     setTextViewText(R.id.single_label, "")
@@ -169,7 +215,8 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                     val darkShadow = heroShadowColor(cleanConfig, darkUseLightText, isDark = true)
                     val (lightAccent, lightPrimary) = resolveModeColors(context, style, isDark = false)
                     val (darkAccent, darkPrimary) = resolveModeColors(context, style, isDark = true)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    if (style.followsSystemTheme &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                         (lightAccent != darkAccent || lightPrimary != darkPrimary || lightShadow != darkShadow)
                     ) {
                         val lightBitmap = SingleEventHeroBitmapRenderer.render(
@@ -181,7 +228,8 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                             shadowColor = lightShadow,
                             widthDp = safeWidthDp,
                             heightDp = safeHeightDp,
-                            fontScale = scale
+                            fontScale = scale,
+                            paddingDp = padDp.toFloat()
                         )
                         val darkBitmap = SingleEventHeroBitmapRenderer.render(
                             context = context,
@@ -192,7 +240,8 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                             shadowColor = darkShadow,
                             widthDp = safeWidthDp,
                             heightDp = safeHeightDp,
-                            fontScale = scale
+                            fontScale = scale,
+                            paddingDp = padDp.toFloat()
                         )
                         setIcon(
                             R.id.single_hero_image,
@@ -214,7 +263,8 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                             shadowColor = shadow,
                             widthDp = safeWidthDp,
                             heightDp = safeHeightDp,
-                            fontScale = scale
+                            fontScale = scale,
+                            paddingDp = padDp.toFloat()
                         )
                         setImageViewBitmap(R.id.single_hero_image, bitmap)
                     }
@@ -230,7 +280,16 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
                     )
                 }
                 if (attachClickIntent) {
-                    setOnClickPendingIntent(R.id.widget_root, openIntent(context, appWidgetId, text?.eventId))
+                    if (text == null) {
+                        setOnClickPendingIntent(R.id.widget_root, quickAddIntent(context, appWidgetId))
+                    } else {
+                        setOnClickPendingIntent(R.id.widget_root, openIntent(context, appWidgetId, text.eventId))
+                        if (SingleEventWidgetPolicy.showsDate(safeWidthDp, safeHeightDp)) {
+                            val cycleIntent = cycleDisplayModeIntent(context, appWidgetId)
+                            setOnClickPendingIntent(R.id.single_label, cycleIntent)
+                            setOnClickPendingIntent(R.id.single_date, cycleIntent)
+                        }
+                    }
                 }
             }
         }
@@ -268,6 +327,73 @@ class SingleEventWidgetProvider : AppWidgetProvider() {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             return PendingIntent.getActivity(context, REQUEST_CODE_BASE + appWidgetId, intent, flags)
         }
+
+        private fun quickAddIntent(context: Context, appWidgetId: Int): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                action = AppShortcutManager.ADD_DATE
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getActivity(context, QUICK_ADD_REQUEST_CODE_BASE + appWidgetId, intent, flags)
+        }
+
+        private fun cycleDisplayModeIntent(context: Context, appWidgetId: Int): PendingIntent {
+            val intent = Intent(context, SingleEventWidgetProvider::class.java).apply {
+                action = ACTION_CYCLE_DISPLAY_MODE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getBroadcast(context, CYCLE_MODE_REQUEST_CODE_BASE + appWidgetId, intent, flags)
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_CYCLE_DISPLAY_MODE) {
+            val appWidgetId = intent.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            )
+            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+            val pending = goAsync()
+            val app = context.applicationContext as? TimeApplication
+            if (app == null) {
+                pending.finish()
+                return
+            }
+            app.launchAppTask {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val prefs = app.userPrefs
+                        val milestones = prefs.customMilestonesFlow.first()
+                        val smartMilestones = prefs.smartMilestonesEnabledFlow.first()
+                        val showMilestone = prefs.showMilestoneFlow.first()
+                        val pinned = prefs.pinnedEventIdsFlow.first()
+                        val today = LocalDate.now()
+                        val states = app.repository.getAllEventsSnapshot()
+                            .filterNot { it.isArchived }
+                            .map { it.toEventUiState(milestones, smartMilestones) }
+                        val repository = WidgetConfigRepository(app)
+                        val instance = repository.getSingleEventConfiguration(appWidgetId)
+                        val target = SingleEventWidgetPolicy.resolveTarget(states, instance.selection, today, pinned)
+                        if (target != null) {
+                            val currentMode = instance.displayMode ?: instance.appearance?.displayMode
+                            val nextMode = SingleEventWidgetPolicy.nextDisplayMode(
+                                state = target,
+                                currentMode = currentMode,
+                                showMilestone = showMilestone,
+                                today = today
+                            )
+                            repository.setSingleEventDisplayMode(appWidgetId, nextMode)
+                        }
+                        refresh(app, AppWidgetManager.getInstance(app), intArrayOf(appWidgetId))
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
+        super.onReceive(context, intent)
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {

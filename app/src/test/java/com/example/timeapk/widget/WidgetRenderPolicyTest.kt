@@ -9,11 +9,16 @@ import org.junit.Test
 
 class WidgetRenderPolicyTest {
     @Test
-    fun resolve_transparentSurfacesUseDedicatedRootLayoutsForEveryCornerMode() {
+    fun resolve_rootLayoutsFollowCornerModesCleanlyAcrossAppearances() {
         val theme = WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
-        val cornerModes = listOf(CORNER_SYSTEM, CORNER_SMALL, CORNER_MEDIUM, CORNER_LARGE)
+        val expectedLayouts = mapOf(
+            CORNER_SYSTEM to R.layout.widget_countdown,
+            CORNER_SMALL to R.layout.widget_countdown_corner_small,
+            CORNER_MEDIUM to R.layout.widget_countdown_corner_medium,
+            CORNER_LARGE to R.layout.widget_countdown_corner_large
+        )
 
-        cornerModes.forEach { cornerMode ->
+        expectedLayouts.forEach { (cornerMode, expectedLayout) ->
             val solid = WidgetRenderPolicy.resolve(
                 WidgetConfig.default().copy(
                     cornerMode = cornerMode,
@@ -37,24 +42,24 @@ class WidgetRenderPolicyTest {
                 theme
             )
 
-            assertNotEquals(
-                "Transparent and opaque surfaces must not share a RemoteViews layout for corner $cornerMode",
-                solid.rootLayoutResId,
-                transparentPreset.rootLayoutResId
-            )
-            assertEquals(transparentPreset.rootLayoutResId, transparentSystemSurface.rootLayoutResId)
+            assertEquals(expectedLayout, solid.rootLayoutResId)
+            assertEquals(expectedLayout, transparentPreset.rootLayoutResId)
+            assertEquals(expectedLayout, transparentSystemSurface.rootLayoutResId)
+            assertNotEquals(solid.backgroundResId, transparentPreset.backgroundResId)
         }
     }
 
     @Test
-    fun resolve_themeAdaptiveAutoSurfacesDelegateTextColorsToLayoutTheme() {
+    fun resolve_systemAndTransparentAutoSurfacesDelegateTextColorsToLayoutTheme() {
         val adaptiveConfigs = listOf(
+            WidgetConfig.default().copy(
+                appearancePreset = APPEARANCE_SYSTEM,
+                backgroundOpacityPercent = 75
+            ),
             WidgetConfig.default().copy(
                 appearancePreset = APPEARANCE_SYSTEM,
                 backgroundOpacityPercent = 100
             ),
-            WidgetConfig.default().copy(appearancePreset = APPEARANCE_SOLID),
-            WidgetConfig.default().copy(appearancePreset = APPEARANCE_CELADON),
             WidgetConfig.default().copy(appearancePreset = APPEARANCE_TRANSPARENT)
         )
         adaptiveConfigs.forEach { config ->
@@ -72,11 +77,14 @@ class WidgetRenderPolicyTest {
     }
 
     @Test
-    fun resolve_fixedSurfacesAndManualContrastKeepExplicitTextColors() {
+    fun resolve_songMaterialsAndManualContrastKeepExplicitTextColors() {
         val fixedConfigs = listOf(
             WidgetConfig.default().copy(
-                appearancePreset = APPEARANCE_SYSTEM,
-                backgroundOpacityPercent = 25,
+                appearancePreset = APPEARANCE_SOLID,
+                contrastMode = CONTRAST_AUTO
+            ),
+            WidgetConfig.default().copy(
+                appearancePreset = APPEARANCE_CELADON,
                 contrastMode = CONTRAST_AUTO
             ),
             WidgetConfig.default().copy(
@@ -84,8 +92,17 @@ class WidgetRenderPolicyTest {
                 contrastMode = CONTRAST_AUTO
             ),
             WidgetConfig.default().copy(
+                appearancePreset = APPEARANCE_TRANSLUCENT,
+                backgroundOpacityPercent = 100,
+                contrastMode = CONTRAST_AUTO
+            ),
+            WidgetConfig.default().copy(
                 appearancePreset = APPEARANCE_SEAL,
                 contrastMode = CONTRAST_AUTO
+            ),
+            WidgetConfig.default().copy(
+                appearancePreset = APPEARANCE_SYSTEM,
+                contrastMode = CONTRAST_LIGHT_TEXT
             ),
             WidgetConfig.default().copy(
                 appearancePreset = APPEARANCE_SOLID,
@@ -174,7 +191,7 @@ class WidgetRenderPolicyTest {
     }
 
     @Test
-    fun resolve_systemOpacityPresetsUseDistinctBackgrounds() {
+    fun resolve_systemOpacityPresetsUseDistinctAlphasAndSystemBackground() {
         val config = WidgetConfig.default().copy(appearancePreset = APPEARANCE_SYSTEM)
 
         val transparent = WidgetRenderPolicy.resolve(
@@ -199,9 +216,13 @@ class WidgetRenderPolicyTest {
         )
 
         assertEquals(R.drawable.widget_background_transparent, transparent.backgroundResId)
-        assertNotEquals(lightGlass.backgroundResId, mediumGlass.backgroundResId)
-        assertNotEquals(mediumGlass.backgroundResId, denseGlass.backgroundResId)
-        assertNotEquals(denseGlass.backgroundResId, solid.backgroundResId)
+        assertEquals(R.drawable.widget_background, lightGlass.backgroundResId)
+        assertEquals(R.drawable.widget_background, mediumGlass.backgroundResId)
+        assertEquals(R.drawable.widget_background, denseGlass.backgroundResId)
+        assertEquals(R.drawable.widget_background, solid.backgroundResId)
+        assertNotEquals(lightGlass.backgroundAlpha, mediumGlass.backgroundAlpha)
+        assertNotEquals(mediumGlass.backgroundAlpha, denseGlass.backgroundAlpha)
+        assertNotEquals(denseGlass.backgroundAlpha, solid.backgroundAlpha)
         assertEquals(R.layout.widget_countdown_item_shadow_light, lightGlass.itemLayoutResId)
         assertEquals(R.layout.widget_countdown_item_shadow_light, mediumGlass.itemLayoutResId)
         assertEquals(R.layout.widget_countdown_item, denseGlass.itemLayoutResId)
@@ -209,7 +230,26 @@ class WidgetRenderPolicyTest {
     }
 
     @Test
-    fun resolve_systemGlassPresetsUseDeepGlassWithLightTextInDarkTheme() {
+    fun resolve_systemPresetIsDistinctFromTranslucentMistPreset() {
+        val theme = WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
+        val systemStyle = WidgetRenderPolicy.resolve(
+            config = WidgetConfig.default().copy(appearancePreset = APPEARANCE_SYSTEM, backgroundOpacityPercent = 75),
+            theme = theme
+        )
+        val translucentStyle = WidgetRenderPolicy.resolve(
+            config = WidgetConfig.default().copy(appearancePreset = APPEARANCE_TRANSLUCENT, backgroundOpacityPercent = 75),
+            theme = theme
+        )
+
+        assertNotEquals(systemStyle.backgroundResId, translucentStyle.backgroundResId)
+        assertTrue(systemStyle.useThemeTextColors)
+        assertFalse(translucentStyle.useThemeTextColors)
+        assertEquals(R.drawable.widget_background, systemStyle.backgroundResId)
+        assertEquals(R.drawable.widget_background_translucent, translucentStyle.backgroundResId)
+    }
+
+    @Test
+    fun resolve_systemGlassPresetsUseDarkSongTextFallbacksInDarkTheme() {
         val glass = WidgetRenderPolicy.resolve(
             config = WidgetConfig.default().copy(
                 appearancePreset = APPEARANCE_SYSTEM,
@@ -219,7 +259,8 @@ class WidgetRenderPolicyTest {
             theme = WidgetThemeSnapshot(isDark = true, usesSystemPalette = true)
         )
 
-        assertEquals(R.drawable.widget_background_translucent_25, glass.backgroundResId)
+        assertEquals(R.drawable.widget_background, glass.backgroundResId)
+        assertTrue(glass.useThemeTextColors)
         assertEquals(0xFFEEECE3.toInt(), glass.primaryTextColor)
         assertEquals(0xFFBAC7BD.toInt(), glass.secondaryTextColor)
         assertEquals(0xFFE29881.toInt(), glass.accentTextColor)
@@ -227,19 +268,21 @@ class WidgetRenderPolicyTest {
     }
 
     @Test
-    fun resolve_systemGlassKeepsMilkyInkTextInLightTheme() {
+    fun resolve_translucentGlassUsesHarmonizedSongInkTextInLightTheme() {
         val glass = WidgetRenderPolicy.resolve(
             config = WidgetConfig.default().copy(
-                appearancePreset = APPEARANCE_SYSTEM,
+                appearancePreset = APPEARANCE_TRANSLUCENT,
                 backgroundOpacityPercent = 25,
                 contrastMode = CONTRAST_AUTO
             ),
             theme = WidgetThemeSnapshot(isDark = false, usesSystemPalette = true)
         )
 
-        assertEquals(0xFF202124.toInt(), glass.primaryTextColor)
-        assertEquals(0xCC202124.toInt(), glass.secondaryTextColor)
-        assertEquals(0xFFB45A4E.toInt(), glass.accentTextColor)
+        assertFalse(glass.useThemeTextColors)
+        assertEquals(R.drawable.widget_background_translucent_25, glass.backgroundResId)
+        assertEquals(0xFF242E2A.toInt(), glass.primaryTextColor)
+        assertEquals(0xFF59635D.toInt(), glass.secondaryTextColor)
+        assertEquals(0xFFA3462A.toInt(), glass.accentTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_light, glass.itemLayoutResId)
     }
 
@@ -279,27 +322,39 @@ class WidgetRenderPolicyTest {
     }
 
     @Test
-    fun resolve_translucentOpacityEndpointsMatchTransparentAndSystemOpaqueSurfaces() {
+    fun resolve_translucentOpacityEndpointsUseTransparentAtZeroAndSongMistAtFullOpacity() {
         listOf(false, true).forEach { isDark ->
             val theme = WidgetThemeSnapshot(isDark, usesSystemPalette = true)
             listOf(BORDER_AUTO, BORDER_ON, BORDER_OFF).forEach { borderMode ->
                 listOf(CORNER_SYSTEM, CORNER_SMALL, CORNER_MEDIUM, CORNER_LARGE).forEach { cornerMode ->
                     val base = WidgetConfig.default().copy(borderMode = borderMode, cornerMode = cornerMode)
-                    listOf(0, 100).forEach { opacity ->
-                        val config = base.copy(
-                            appearancePreset = APPEARANCE_TRANSLUCENT,
-                            backgroundOpacityPercent = opacity
-                        )
-                        val expectedConfig = config.copy(appearancePreset = APPEARANCE_SYSTEM)
-                        assertEquals(
-                            WidgetRenderPolicy.resolve(expectedConfig, theme),
-                            WidgetRenderPolicy.resolve(config, theme)
-                        )
-                        assertEquals(
-                            WidgetRenderPolicy.resolveSingleEventLayoutResId(expectedConfig),
-                            WidgetRenderPolicy.resolveSingleEventLayoutResId(config)
-                        )
-                    }
+                    val zeroConfig = base.copy(
+                        appearancePreset = APPEARANCE_TRANSLUCENT,
+                        backgroundOpacityPercent = 0
+                    )
+                    val zeroSystem = zeroConfig.copy(appearancePreset = APPEARANCE_SYSTEM)
+                    assertEquals(
+                        WidgetRenderPolicy.resolve(zeroSystem, theme).backgroundResId,
+                        WidgetRenderPolicy.resolve(zeroConfig, theme).backgroundResId
+                    )
+                    val fullConfig = base.copy(
+                        appearancePreset = APPEARANCE_TRANSLUCENT,
+                        backgroundOpacityPercent = 100
+                    )
+                    val fullStyle = WidgetRenderPolicy.resolve(fullConfig, theme)
+                    assertFalse(fullStyle.useThemeTextColors)
+                    assertEquals(
+                        if (borderMode == BORDER_OFF) {
+                            R.drawable.widget_background_translucent_borderless
+                        } else {
+                            R.drawable.widget_background_translucent
+                        },
+                        fullStyle.backgroundResId
+                    )
+                    assertEquals(
+                        WidgetRenderPolicy.resolveSingleEventLayoutResId(zeroSystem),
+                        WidgetRenderPolicy.resolveSingleEventLayoutResId(zeroConfig)
+                    )
                 }
             }
         }
@@ -344,7 +399,7 @@ class WidgetRenderPolicyTest {
             ),
             theme = WidgetThemeSnapshot(isDark = true, usesSystemPalette = true)
         )
-        assertEquals(0xFF202124.toInt(), darkOnDeep.primaryTextColor)
+        assertEquals(0xFF242E2A.toInt(), darkOnDeep.primaryTextColor)
         assertEquals(R.layout.widget_countdown_item_shadow_light, darkOnDeep.itemLayoutResId)
     }
 
@@ -456,7 +511,7 @@ class WidgetRenderPolicyTest {
 
         assertTrue(key.contains("widget/7"))
         assertTrue(key.contains("size=${WidgetSizeBucket.WIDE_SHORT}"))
-        assertTrue(key.contains("width=5"))
+        assertTrue(key.contains("width=4"))
         assertTrue(key.contains("height=1"))
         assertTrue(key.contains("scope=$CONTENT_PINNED"))
         assertTrue(key.contains("theme=dark-fallback"))
@@ -490,7 +545,7 @@ class WidgetRenderPolicyTest {
         )
 
         assertFalse(autoDay.useThemeTextColors)
-        assertEquals(R.layout.widget_countdown_transparent, autoDay.rootLayoutResId)
+        assertEquals(R.layout.widget_countdown, autoDay.rootLayoutResId)
         assertEquals(R.drawable.widget_background_liquid_glass_body, autoDay.backgroundResId)
         assertEquals(R.drawable.widget_background_liquid_glass_frame, autoDay.rootFrameResId)
         assertEquals(WidgetLiquidGlassSpec(false, BORDER_AUTO, CORNER_SYSTEM), autoDay.liquidGlassSpec)
@@ -550,10 +605,34 @@ class WidgetRenderPolicyTest {
         assertNotEquals(borderOff.cacheKey, borderOn.cacheKey)
 
         assertEquals(
-            R.layout.widget_single_event_transparent_corner_large,
+            R.layout.widget_single_event_corner_large,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(
                 WidgetConfig.default().copy(appearancePreset = APPEARANCE_LIQUID_GLASS, cornerMode = CORNER_LARGE)
             )
         )
+    }
+
+    @Test
+    fun resolve_forcedLightAndDarkThemeSelectsExplicitBackgroundDrawables() {
+        val forcedDark = WidgetThemeSnapshot(isDark = true, usesSystemPalette = true, followsSystemTheme = false)
+        val forcedLight = WidgetThemeSnapshot(isDark = false, usesSystemPalette = true, followsSystemTheme = false)
+
+        val solidDark = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_SOLID),
+            forcedDark
+        )
+        val solidLight = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_SOLID),
+            forcedLight
+        )
+        val celadonDark = WidgetRenderPolicy.resolve(
+            WidgetConfig.default().copy(appearancePreset = APPEARANCE_CELADON),
+            forcedDark
+        )
+
+        assertEquals(R.drawable.widget_background_solid_dark, solidDark.backgroundResId)
+        assertEquals(R.drawable.widget_background_solid_light, solidLight.backgroundResId)
+        assertEquals(R.drawable.widget_background_celadon_dark, celadonDark.backgroundResId)
+        assertFalse(solidDark.followsSystemTheme)
     }
 }

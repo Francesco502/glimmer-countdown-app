@@ -9,7 +9,6 @@ import android.util.DisplayMetrics
 import android.util.LruCache
 import android.util.TypedValue
 import androidx.core.graphics.createBitmap
-import com.example.timeapk.R
 import com.example.timeapk.ui.common.solveSingleLineFontSizeSp
 import com.example.timeapk.ui.theme.SongOpticalTypefaceResolver
 import com.example.timeapk.ui.theme.opticalSongWeightValue
@@ -86,14 +85,14 @@ internal object SingleEventHeroBitmapRenderer {
         shadowColor: Int?,
         widthDp: Int,
         heightDp: Int,
-        fontScale: Float
+        fontScale: Float,
+        paddingDp: Float = SingleEventWidgetPolicy.containerPaddingDp(widthDp, heightDp).toFloat()
     ): Bitmap {
         val resources = context.resources
         val metrics = resources.displayMetrics
         val density = metrics.density.coerceAtLeast(1f)
         val systemFontScale = resources.configuration.fontScale.coerceAtLeast(0.5f)
-        val paddingPx = resources.getDimension(R.dimen.widget_single_padding)
-        val paddingDp = paddingPx / density
+        val paddingPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, paddingDp, metrics)
         val shadowHorizontalPadPx = if (shadowColor != null) {
             TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, SHADOW_PAD_DP * 2f, metrics)
         } else {

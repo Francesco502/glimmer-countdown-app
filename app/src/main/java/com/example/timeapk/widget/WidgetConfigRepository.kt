@@ -24,6 +24,7 @@ private val WIDGET_DEFAULT_CONFIG_JSON = stringPreferencesKey("widget_default_co
 private val WIDGET_INSTANCE_CONFIGS_JSON = stringPreferencesKey("widget_instance_configs_json")
 private val SINGLE_EVENT_SELECTIONS_JSON = stringPreferencesKey("single_event_widget_selections_json")
 private val SINGLE_EVENT_APPEARANCES_JSON = stringPreferencesKey("single_event_widget_appearances_json")
+private val SINGLE_EVENT_DISPLAY_MODES_JSON = stringPreferencesKey("single_event_widget_display_modes_json")
 
 internal fun decodeSingleEventSelections(raw: String?): Map<Int, Int> {
     if (raw.isNullOrBlank()) return emptyMap()
@@ -41,7 +42,34 @@ internal fun decodeSingleEventSelections(raw: String?): Map<Int, Int> {
 internal fun encodeSingleEventSelections(selections: Map<Int, Int>): String =
     org.json.JSONObject().apply { selections.forEach { (widgetId, eventId) -> put(widgetId.toString(), eventId) } }.toString()
 
-internal data class SingleEventWidgetConfiguration(val selection: Int, val appearance: WidgetConfig? = null)
+internal fun decodeSingleEventDisplayModes(raw: String?): Map<Int, Int> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return try {
+        val json = org.json.JSONObject(raw)
+        json.keys().asSequence().mapNotNull { key ->
+            val widgetId = key.toIntOrNull() ?: return@mapNotNull null
+            val mode = json.optInt(key, -1).takeIf { it in SUPPORTED_WIDGET_DISPLAY_MODES } ?: return@mapNotNull null
+            widgetId to mode
+        }.toMap()
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+internal fun encodeSingleEventDisplayModes(modes: Map<Int, Int>): String =
+    org.json.JSONObject().apply {
+        modes.forEach { (widgetId, mode) ->
+            if (mode in SUPPORTED_WIDGET_DISPLAY_MODES) {
+                put(widgetId.toString(), mode)
+            }
+        }
+    }.toString()
+
+internal data class SingleEventWidgetConfiguration(
+    val selection: Int,
+    val appearance: WidgetConfig? = null,
+    val displayMode: Int? = null
+)
 
 class WidgetConfigRepository(private val context: Context) {
     val defaultConfigFlow: Flow<WidgetConfig> = context.widgetConfigDataStore.data.map { prefs ->
@@ -112,10 +140,13 @@ class WidgetConfigRepository(private val context: Context) {
         val prefs = context.widgetConfigDataStore.data.first()
         val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
         val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+        val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
+        val resolvedAppearance = appearances[appWidgetId] ?: legacyInstances[appWidgetId]
         return SingleEventWidgetConfiguration(
             selection = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])[appWidgetId]
                 ?: SINGLE_EVENT_FOLLOW_NEAREST,
-            appearance = appearances[appWidgetId] ?: legacyInstances[appWidgetId]
+            appearance = resolvedAppearance,
+            displayMode = displayModes[appWidgetId] ?: resolvedAppearance?.displayMode
         )
     }
 
@@ -124,11 +155,14 @@ class WidgetConfigRepository(private val context: Context) {
         val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
         val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
         val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
-        val ids = selections.keys + appearances.keys
+        val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
+        val ids = selections.keys + appearances.keys + displayModes.keys
         return ids.associateWith { widgetId ->
+            val resolvedAppearance = appearances[widgetId] ?: legacyInstances[widgetId]
             SingleEventWidgetConfiguration(
                 selection = selections[widgetId] ?: SINGLE_EVENT_FOLLOW_NEAREST,
-                appearance = appearances[widgetId] ?: legacyInstances[widgetId]
+                appearance = resolvedAppearance,
+                displayMode = displayModes[widgetId] ?: resolvedAppearance?.displayMode
             )
         }
     }
@@ -138,13 +172,38 @@ class WidgetConfigRepository(private val context: Context) {
             val selections = decodeSingleEventSelections(prefs[SINGLE_EVENT_SELECTIONS_JSON])
             val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
             val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
+            val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
             prefs[SINGLE_EVENT_SELECTIONS_JSON] = encodeSingleEventSelections(selections + (appWidgetId to configuration.selection))
             val appearance = configuration.appearance
             prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(
                 if (appearance == null) appearances - appWidgetId else appearances + (appWidgetId to appearance.sanitize())
             )
+            val resolvedMode = configuration.displayMode?.takeIf { it in SUPPORTED_WIDGET_DISPLAY_MODES }
+            prefs[SINGLE_EVENT_DISPLAY_MODES_JSON] = encodeSingleEventDisplayModes(
+                if (resolvedMode == null) displayModes - appWidgetId else displayModes + (appWidgetId to resolvedMode)
+            )
             if (appWidgetId in legacyInstances) {
                 prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(legacyInstances - appWidgetId)
+            }
+        }
+    }
+
+    suspend fun getSingleEventDisplayMode(appWidgetId: Int): Int? {
+        return getSingleEventConfiguration(appWidgetId).displayMode
+    }
+
+    suspend fun setSingleEventDisplayMode(appWidgetId: Int, displayMode: Int?) {
+        val sanitized = displayMode?.takeIf { it in SUPPORTED_WIDGET_DISPLAY_MODES }
+        context.widgetConfigDataStore.edit { prefs ->
+            val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
+            prefs[SINGLE_EVENT_DISPLAY_MODES_JSON] = encodeSingleEventDisplayModes(
+                if (sanitized == null) displayModes - appWidgetId else displayModes + (appWidgetId to sanitized)
+            )
+            val appearances = decodeWidgetInstanceConfigs(prefs[SINGLE_EVENT_APPEARANCES_JSON])
+            appearances[appWidgetId]?.let { existing ->
+                prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(
+                    appearances + (appWidgetId to existing.copy(displayMode = sanitized).sanitize())
+                )
             }
         }
     }
@@ -181,6 +240,10 @@ class WidgetConfigRepository(private val context: Context) {
             val legacy = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
             if (appWidgetId in legacy) {
                 prefs[WIDGET_INSTANCE_CONFIGS_JSON] = encodeWidgetInstanceConfigs(legacy - appWidgetId)
+            }
+            val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
+            if (appWidgetId in displayModes) {
+                prefs[SINGLE_EVENT_DISPLAY_MODES_JSON] = encodeSingleEventDisplayModes(displayModes - appWidgetId)
             }
         }
     }
@@ -225,6 +288,12 @@ class WidgetConfigRepository(private val context: Context) {
                     prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(remappedAppearances)
                 }
 
+                val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
+                val remappedDisplayModes = remapWidgetIdMap(displayModes, mapping)
+                if (remappedDisplayModes != displayModes) {
+                    prefs[SINGLE_EVENT_DISPLAY_MODES_JSON] = encodeSingleEventDisplayModes(remappedDisplayModes)
+                }
+
                 val legacyInstances = decodeWidgetInstanceConfigs(prefs[WIDGET_INSTANCE_CONFIGS_JSON])
                 val singleLegacyKeys = mapping.filterKeys { it in selections || it in legacyInstances }
                 if (singleLegacyKeys.isNotEmpty()) {
@@ -259,6 +328,12 @@ class WidgetConfigRepository(private val context: Context) {
                 val keptAppearances = appearances.filterKeys { it in activeSingleIds }
                 if (keptAppearances.size != appearances.size) {
                     prefs[SINGLE_EVENT_APPEARANCES_JSON] = encodeWidgetInstanceConfigs(keptAppearances)
+                }
+
+                val displayModes = decodeSingleEventDisplayModes(prefs[SINGLE_EVENT_DISPLAY_MODES_JSON])
+                val keptDisplayModes = displayModes.filterKeys { it in activeSingleIds }
+                if (keptDisplayModes.size != displayModes.size) {
+                    prefs[SINGLE_EVENT_DISPLAY_MODES_JSON] = encodeSingleEventDisplayModes(keptDisplayModes)
                 }
             }
         }

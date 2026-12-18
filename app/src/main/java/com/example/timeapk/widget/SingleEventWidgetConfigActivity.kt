@@ -13,16 +13,19 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,47 +42,44 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.timeapk.R
-import com.example.timeapk.TimeApplication
 import com.example.timeapk.LocalePreferenceMirror
 import com.example.timeapk.LocaleUtils
+import com.example.timeapk.R
+import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.DEFAULT_MILESTONE_DAYS
 import com.example.timeapk.data.Event
 import com.example.timeapk.data.LANG_ZH
-import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
-import com.example.timeapk.ui.theme.SongDesignTokens
-import com.example.timeapk.ui.theme.SongLineIcon
-import com.example.timeapk.ui.theme.SongLineIconKind
-import com.example.timeapk.ui.theme.SongModeTabRow
+import com.example.timeapk.data.THEME_PRESET_XUAN
 import com.example.timeapk.ui.common.categoryLabel
+import com.example.timeapk.ui.components.SongConfirmDialog
 import com.example.timeapk.ui.home.toEventUiState
 import com.example.timeapk.ui.settings.SettingsSwitchRow
 import com.example.timeapk.ui.settings.WidgetAppearanceOptions
@@ -87,13 +87,17 @@ import com.example.timeapk.ui.settings.WidgetPreviewBackdropMode
 import com.example.timeapk.ui.settings.WidgetPreviewBackdropSelector
 import com.example.timeapk.ui.settings.WidgetPreviewBackdropStage
 import com.example.timeapk.ui.settings.drawSimulatedWallpaperBackdrop
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
+import com.example.timeapk.ui.theme.SongDesignTokens
+import com.example.timeapk.ui.theme.SongLineIcon
+import com.example.timeapk.ui.theme.SongLineIconKind
+import com.example.timeapk.ui.theme.SongModeTabRow
 import com.example.timeapk.ui.theme.TimeAPKTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -122,11 +126,12 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
         setContent {
             val prefs = (applicationContext as TimeApplication).userPrefs
             val themeMode by prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+            val themePreset by prefs.themePresetFlow.collectAsStateWithLifecycle(initialValue = THEME_PRESET_XUAN)
             val customBackgroundHex by prefs.customBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customSurfaceHex by prefs.customSurfaceHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customPrimaryHex by prefs.customPrimaryHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customOnBackgroundHex by prefs.customOnBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
-            val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
+            val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_FONT_PRESET)
             val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
             val dynamicColor by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
             var backdropMode by rememberSaveable { mutableStateOf(WidgetPreviewBackdropMode.LIVE_WALLPAPER) }
@@ -134,6 +139,7 @@ class SingleEventWidgetConfigActivity : ComponentActivity() {
                 themeMode = themeMode,
                 darkTheme = isSystemInDarkTheme(),
                 dynamicColor = dynamicColor,
+                themePreset = themePreset,
                 fontPreset = fontPreset,
                 baseFontScale = appBaseFontScale,
                 customBackgroundHex = customBackgroundHex,
@@ -177,10 +183,13 @@ internal class SingleEventWidgetConfigViewModel(
     private var eventsLoaded by mutableStateOf(false)
     private var persistedSelection: Int? = savedStateHandle["persistedSelection"]
     private var persistedAppearance: String? = savedStateHandle["persistedAppearance"]
+    private var loadedDisplayMode: Int? = savedStateHandle["loadedDisplayMode"]
     var selection by mutableIntStateOf(savedStateHandle["selection"] ?: SINGLE_EVENT_FOLLOW_NEAREST)
         private set
     var appearance by mutableStateOf(savedStateHandle.get<String>("appearance")?.let { WidgetConfig.fromJson(it) })
         private set
+    val displayMode: Int?
+        get() = loadedDisplayMode ?: appearance?.displayMode
     var events by mutableStateOf<List<Event>>(emptyList())
         private set
     var loadFailed by mutableStateOf(false)
@@ -193,6 +202,8 @@ internal class SingleEventWidgetConfigViewModel(
         private set
     val ready: Boolean get() = selectionLoaded && eventsLoaded && !loadFailed
     val canSave: Boolean get() = ready && !saving && !saved
+    val hasUnsavedChanges: Boolean
+        get() = ready && (selection != persistedSelection || appearance?.toJson() != persistedAppearance)
 
     init {
         retryLoad()
@@ -209,10 +220,12 @@ internal class SingleEventWidgetConfigViewModel(
                     val stored = loadConfiguration()
                     selection = stored.selection
                     appearance = stored.appearance
+                    loadedDisplayMode = stored.displayMode
                     persistedSelection = stored.selection
                     persistedAppearance = stored.appearance?.toJson()
                     savedStateHandle["selection"] = selection
                     savedStateHandle["appearance"] = persistedAppearance
+                    savedStateHandle["loadedDisplayMode"] = loadedDisplayMode
                     savedStateHandle["persistedSelection"] = persistedSelection
                     savedStateHandle["persistedAppearance"] = persistedAppearance
                     savedStateHandle["loaded"] = true
@@ -255,7 +268,13 @@ internal class SingleEventWidgetConfigViewModel(
             try {
                 if (persistedSelection != selected || persistedAppearance != appearanceJson) {
                     try {
-                        persistConfiguration(SingleEventWidgetConfiguration(selected, selectedAppearance))
+                        persistConfiguration(
+                            SingleEventWidgetConfiguration(
+                                selection = selected,
+                                appearance = selectedAppearance,
+                                displayMode = loadedDisplayMode
+                            )
+                        )
                         persistedSelection = selected
                         savedStateHandle["persistedSelection"] = selected
                         persistedAppearance = appearanceJson
@@ -326,8 +345,10 @@ private fun SingleEventWidgetConfigRoute(
     val categories by app.categoryRepository.getAll().collectAsStateWithLifecycle(emptyList())
     val milestones by app.userPrefs.customMilestonesFlow.collectAsStateWithLifecycle(DEFAULT_MILESTONE_DAYS)
     val smartMilestones by app.userPrefs.smartMilestonesEnabledFlow.collectAsStateWithLifecycle(true)
+    val showMilestone by app.userPrefs.showMilestoneFlow.collectAsStateWithLifecycle(true)
     val dateFormatMode by app.userPrefs.dateFormatModeFlow.collectAsStateWithLifecycle(0)
-    val fontPreset by app.userPrefs.fontPresetFlow.collectAsStateWithLifecycle(FONT_PRESET_NOTO_SERIF_SC)
+    val fontPreset by app.userPrefs.fontPresetFlow.collectAsStateWithLifecycle(DEFAULT_FONT_PRESET)
+    val themeMode by app.userPrefs.themeModeFlow.collectAsStateWithLifecycle(0)
     val configuration = LocalConfiguration.current
     val options = remember(appWidgetId, configuration) { AppWidgetManager.getInstance(app).getAppWidgetOptions(appWidgetId) }
     val widgetAppearance = model.appearance ?: defaultConfig
@@ -350,10 +371,16 @@ private fun SingleEventWidgetConfigRoute(
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf("") }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
     val query = search.trim()
-    val visible = remember(states, categories, query, dateFormatMode, context) {
+    val visible = remember(states, categories, query, dateFormatMode, context, showMilestone) {
         states.map { state ->
-            val text = SingleEventWidgetPolicy.buildText(context, state, dateFormatMode)
+            val text = SingleEventWidgetPolicy.buildText(
+                context = context,
+                state = state,
+                dateFormatMode = dateFormatMode,
+                showMilestone = showMilestone
+            )
             val label = categoryLabel(context, state.event.category, categories)
             val value = listOf(text.label, text.number, text.unit).filter(String::isNotBlank).joinToString(" ")
             state.event to "$label · ${text.dateText} · $value"
@@ -367,8 +394,39 @@ private fun SingleEventWidgetConfigRoute(
     val showFollowNearest = query.isBlank() ||
         followNearestTitle.contains(query, ignoreCase = true) ||
         followNearestDesc.contains(query, ignoreCase = true)
-    BackHandler(enabled = model.saving) { }
-    Box(
+
+    val handleBack: () -> Unit = {
+        if (!model.saving) {
+            if (model.hasUnsavedChanges) {
+                showDiscardConfirm = true
+            } else {
+                onCancel()
+            }
+        }
+    }
+
+    BackHandler(enabled = model.saving || model.hasUnsavedChanges) {
+        if (!model.saving && model.hasUnsavedChanges) {
+            showDiscardConfirm = true
+        }
+    }
+
+    if (showDiscardConfirm) {
+        SongConfirmDialog(
+            title = stringResource(R.string.widget_config_discard_title),
+            message = stringResource(R.string.widget_config_discard_message),
+            confirmText = stringResource(R.string.widget_config_discard_confirm),
+            dismissText = stringResource(R.string.widget_config_keep_editing),
+            destructiveConfirm = true,
+            onConfirm = {
+                showDiscardConfirm = false
+                onCancel()
+            },
+            onDismiss = { showDiscardConfirm = false }
+        )
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
@@ -384,20 +442,18 @@ private fun SingleEventWidgetConfigRoute(
                 }
             }
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Fixed top preview floating over real or simulated wallpaper
+        val isWideLayout = maxWidth >= 600.dp
+
+        @Composable
+        fun PreviewStagePane(modifier: Modifier) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.38f)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = modifier,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 WidgetConfigStageTopBar(
                     title = stringResource(R.string.single_widget_config_title),
                     backEnabled = !model.saving,
-                    onBackClick = onCancel
+                    onBackClick = handleBack
                 )
                 Box(
                     modifier = Modifier
@@ -408,11 +464,21 @@ private fun SingleEventWidgetConfigRoute(
                     if (model.ready) {
                         SingleEventWidgetPreview(
                             widgetId = appWidgetId,
-                            text = previewTarget?.let { SingleEventWidgetPolicy.buildText(context, it, dateFormatMode) },
+                            text = previewTarget?.let {
+                                SingleEventWidgetPolicy.buildText(
+                                    context = context,
+                                    state = it,
+                                    dateFormatMode = dateFormatMode,
+                                    displayMode = model.displayMode,
+                                    showMilestone = showMilestone,
+                                    today = today
+                                )
+                            },
                             config = widgetAppearance,
                             widthDp = widthDp,
                             heightDp = heightDp,
                             fontPreset = fontPreset,
+                            themeMode = themeMode,
                             backdropMode = WidgetPreviewBackdropMode.LIVE_WALLPAPER
                         )
                     } else if (!model.loadFailed) {
@@ -429,31 +495,37 @@ private fun SingleEventWidgetConfigRoute(
                     )
                 }
             }
+        }
 
-            // Bottom drawer-style configuration panel
+        @Composable
+        fun ControlsSheetPane(modifier: Modifier, shape: RoundedCornerShape, showDragHandle: Boolean) {
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.62f),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                modifier = modifier,
+                shape = shape,
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = 8.dp
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                ) {
+                    if (showDragHandle) {
                         Box(
                             modifier = Modifier
-                                .size(width = 36.dp, height = 4.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                    RoundedCornerShape(2.dp)
-                                )
-                        )
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                        RoundedCornerShape(2.dp)
+                                    )
+                            )
+                        }
                     }
                     if (model.ready) {
                         if (hasMissingSelection) {
@@ -592,6 +664,45 @@ private fun SingleEventWidgetConfigRoute(
                 }
             }
         }
+
+        if (isWideLayout) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                PreviewStagePane(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+                ControlsSheetPane(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                        .statusBarsPadding(),
+                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                    showDragHandle = false
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                PreviewStagePane(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.38f)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+                ControlsSheetPane(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.62f),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    showDragHandle = true
+                )
+            }
+        }
     }
 }
 
@@ -602,12 +713,13 @@ private fun SingleEventWidgetPreview(
     config: WidgetConfig,
     widthDp: Int,
     heightDp: Int,
-    fontPreset: Int = FONT_PRESET_NOTO_SERIF_SC,
+    fontPreset: Int = DEFAULT_FONT_PRESET,
+    themeMode: Int = 0,
     backdropMode: WidgetPreviewBackdropMode = WidgetPreviewBackdropMode.AUTO
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val theme = WidgetThemeResolver.resolve(context)
+    val theme = WidgetThemeResolver.resolve(context, themeMode)
     val views = remember(context, widgetId, text, config, theme, widthDp, heightDp, fontPreset) {
         SingleEventWidgetProvider.buildViews(
             context,
@@ -622,13 +734,17 @@ private fun SingleEventWidgetPreview(
         )
     }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         val factor = minOf(1f, maxWidth.value / widthDp, 196f / heightDp)
         WidgetPreviewBackdropStage(config = config, backdropMode = backdropMode) {
             AndroidView(
-                modifier = Modifier.width((widthDp * factor).dp).height((heightDp * factor).dp),
+                modifier = Modifier
+                    .width((widthDp * factor).dp)
+                    .height((heightDp * factor).dp),
                 factory = { FrameLayout(it) },
                 update = { host ->
                     if (host.tag !== views) {
@@ -650,6 +766,7 @@ private fun SingleEventWidgetPreview(
         }
     }
 }
+
 @Composable
 private fun SelectionRow(title: String, subtitle: String?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Column {

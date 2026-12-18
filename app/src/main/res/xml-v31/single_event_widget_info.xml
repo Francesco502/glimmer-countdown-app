@@ -15,4 +15,4 @@
     android:description="@string/single_widget_description"
     android:resizeMode="horizontal|vertical"
     android:widgetFeatures="reconfigurable|configuration_optional"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen|keyguard" />

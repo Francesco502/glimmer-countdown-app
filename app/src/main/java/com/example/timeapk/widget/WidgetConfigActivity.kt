@@ -4,6 +4,7 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -13,12 +14,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,17 +38,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.core.view.WindowCompat
-import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -57,12 +57,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.timeapk.R
-import com.example.timeapk.TimeApplication
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.timeapk.LocalePreferenceMirror
 import com.example.timeapk.LocaleUtils
+import com.example.timeapk.R
+import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.LANG_ZH
 import com.example.timeapk.data.THEME_PRESET_XUAN
+import com.example.timeapk.ui.components.SongConfirmDialog
 import com.example.timeapk.ui.settings.WidgetConfigEditor
 import com.example.timeapk.ui.settings.WidgetConfigPreview
 import com.example.timeapk.ui.settings.WidgetPreviewBackdropMode
@@ -73,8 +76,8 @@ import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
-import com.example.timeapk.ui.theme.SongPalette
 import com.example.timeapk.ui.theme.TimeAPKTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class WidgetConfigActivity : ComponentActivity() {
@@ -144,6 +147,41 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 }
 
+internal fun applyHostWidgetDimensions(
+    context: Context,
+    appWidgetId: Int,
+    base: WidgetConfig
+): WidgetConfig {
+    val options = runCatching {
+        AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+    }.getOrNull() ?: return base
+    val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+    val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+    val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+    val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+    val hasSizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        @Suppress("DEPRECATION")
+        !options.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).isNullOrEmpty()
+    } else {
+        false
+    }
+    if (!hasSizes && minW <= 0 && maxW <= 0 && minH <= 0 && maxH <= 0) {
+        return base
+    }
+    val (widthDp, heightDp) = WidgetSizeBucket.resolveRenderSizeDp(
+        context = context,
+        options = options,
+        fallbackWidthDp = WidgetSizeBucket.nominalDimensionDp(base.widthCells),
+        fallbackHeightDp = WidgetSizeBucket.nominalDimensionDp(base.heightCells)
+    )
+    return base.copy(
+        widthCells = cellsFromWidgetDp(widthDp),
+        heightCells = cellsFromWidgetDp(heightDp)
+    ).sanitize()
+}
+
+private fun cellsFromWidgetDp(dp: Int): Int = ((dp - 40 + 35) / 70).coerceIn(1, 4)
+
 @Composable
 internal fun WidgetConfigRoute(
     appWidgetId: Int,
@@ -155,6 +193,9 @@ internal fun WidgetConfigRoute(
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember(context) { WidgetConfigRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    var initialConfig by rememberSaveable(appWidgetId, stateSaver = WidgetConfigDraftSaver) {
+        mutableStateOf(WidgetConfig.default())
+    }
     var config by rememberSaveable(appWidgetId, stateSaver = WidgetConfigDraftSaver) {
         mutableStateOf(WidgetConfig.default())
     }
@@ -163,17 +204,35 @@ internal fun WidgetConfigRoute(
     var loadFailed by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(appWidgetId, loadAttempt) {
         if (!configLoaded) {
             loadFailed = false
             try {
-                config = repository.getConfigForWidget(appWidgetId)
+                val loaded = applyHostWidgetDimensions(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    base = repository.getConfigForWidget(appWidgetId)
+                )
+                initialConfig = loaded
+                config = loaded
                 configLoaded = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 loadFailed = true
+            }
+        }
+    }
+
+    val hasUnsavedChanges = configLoaded && config != initialConfig
+    val handleBack: () -> Unit = {
+        if (!isSaving) {
+            if (hasUnsavedChanges) {
+                showDiscardConfirm = true
+            } else {
+                onCancel()
             }
         }
     }
@@ -198,9 +257,28 @@ internal fun WidgetConfigRoute(
         }
     }
 
-    BackHandler(enabled = isSaving) { }
+    BackHandler(enabled = isSaving || hasUnsavedChanges) {
+        if (!isSaving && hasUnsavedChanges) {
+            showDiscardConfirm = true
+        }
+    }
 
-    Box(
+    if (showDiscardConfirm) {
+        SongConfirmDialog(
+            title = stringResource(R.string.widget_config_discard_title),
+            message = stringResource(R.string.widget_config_discard_message),
+            confirmText = stringResource(R.string.widget_config_discard_confirm),
+            dismissText = stringResource(R.string.widget_config_keep_editing),
+            destructiveConfirm = true,
+            onConfirm = {
+                showDiscardConfirm = false
+                onCancel()
+            },
+            onDismiss = { showDiscardConfirm = false }
+        )
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
@@ -216,20 +294,18 @@ internal fun WidgetConfigRoute(
                 }
             }
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Fixed top preview floating over real or simulated wallpaper
+        val isWideLayout = maxWidth >= 600.dp
+
+        @Composable
+        fun PreviewStagePane(modifier: Modifier, maxPreviewHeightDp: Int) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.42f)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = modifier,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 WidgetConfigStageTopBar(
                     title = stringResource(R.string.widget_config_title),
                     backEnabled = !isSaving,
-                    onBackClick = onCancel
+                    onBackClick = handleBack
                 )
                 Box(
                     modifier = Modifier
@@ -241,7 +317,7 @@ internal fun WidgetConfigRoute(
                         WidgetConfigPreview(
                             config = config,
                             backdropMode = WidgetPreviewBackdropMode.LIVE_WALLPAPER,
-                            maxPreviewHeight = 196.dp
+                            maxPreviewHeight = maxPreviewHeightDp.dp
                         )
                     } else if (!loadFailed) {
                         CircularProgressIndicator(color = Color.White)
@@ -269,31 +345,33 @@ internal fun WidgetConfigRoute(
                     )
                 }
             }
+        }
 
-            // Bottom drawer-style configuration panel
+        @Composable
+        fun ControlsSheetPane(modifier: Modifier, shape: RoundedCornerShape, showDragHandle: Boolean) {
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.58f),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                modifier = modifier,
+                shape = shape,
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = 8.dp
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    if (showDragHandle) {
                         Box(
                             modifier = Modifier
-                                .size(width = 36.dp, height = 4.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                    RoundedCornerShape(2.dp)
-                                )
-                        )
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                        RoundedCornerShape(2.dp)
+                                    )
+                            )
+                        }
                     }
                     Column(
                         modifier = Modifier
@@ -345,6 +423,47 @@ internal fun WidgetConfigRoute(
                         onSaveClick = onSaveClick
                     )
                 }
+            }
+        }
+
+        if (isWideLayout) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                PreviewStagePane(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    maxPreviewHeightDp = 240
+                )
+                ControlsSheetPane(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                        .statusBarsPadding(),
+                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                    showDragHandle = false
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                PreviewStagePane(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.42f)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    maxPreviewHeightDp = 196
+                )
+                ControlsSheetPane(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.58f),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    showDragHandle = true
+                )
             }
         }
     }

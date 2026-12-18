@@ -4,13 +4,23 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.os.Binder
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextPaint
+import android.text.style.TypefaceSpan
 import android.util.TypedValue
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.example.timeapk.R
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
+import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.FONT_PRESET_SONG_TITLE_SANS_BODY
+import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SANS
+import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SERIF
+import com.example.timeapk.ui.theme.FONT_PRESET_ZCOOL_XIAOWEI
+import com.example.timeapk.ui.theme.SongOpticalTypefaceResolver
+import com.example.timeapk.ui.theme.sanitizeFontPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -65,7 +75,14 @@ internal class CountdownRemoteViewsFactory(
     override fun getViewAt(position: Int): RemoteViews? {
         val current = snapshot ?: return null
         val item = current.items.getOrNull(position) ?: return null
-        return buildWidgetItemRemoteViews(context, item, current.textStyle, current.renderStyle, current.widthDp)
+        return buildWidgetItemRemoteViews(
+            context = context,
+            item = item,
+            textStyle = current.textStyle,
+            renderStyle = current.renderStyle,
+            widthDp = current.widthDp,
+            fontPreset = current.fontPreset
+        )
     }
 
     override fun getLoadingView(): RemoteViews? = null
@@ -83,15 +100,18 @@ internal fun buildWidgetItemRemoteViews(
     item: WidgetRenderedItem,
     textStyle: WidgetTextStyle,
     renderStyle: WidgetRenderStyle,
-    widthDp: Int = 110
+    widthDp: Int = 110,
+    fontPreset: Int = DEFAULT_FONT_PRESET
 ): RemoteViews {
     fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
+    val cleanFontPreset = sanitizeFontPreset(fontPreset)
     val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.SERIF
+        typeface = SongOpticalTypefaceResolver.resolveNumberTypeface(context, cleanFontPreset, textStyle.valueSp)
     }
+    val dotReservePx = dp(12)
     val available = (dp(widthDp) - 2 * context.resources.getDimensionPixelSize(R.dimen.widget_content_padding) -
-        2 * dp(textStyle.paddingHorizontalDp)).coerceAtLeast(1)
+        2 * dp(textStyle.paddingHorizontalDp) - dotReservePx).coerceAtLeast(1)
     val candidates = listOf(item.fullValue, item.compactValue, item.shortValue).distinct()
     val fitted = WidgetValueFormatter.fitMeasuredValueWithShrink(
         candidates = candidates,
@@ -99,6 +119,7 @@ internal fun buildWidgetItemRemoteViews(
         gap = dp(4).toFloat(),
         baseSp = textStyle.valueSp
     ) { candidate, sp ->
+        valuePaint.typeface = SongOpticalTypefaceResolver.resolveNumberTypeface(context, cleanFontPreset, sp)
         valuePaint.textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
             sp,
@@ -111,9 +132,12 @@ internal fun buildWidgetItemRemoteViews(
         R.layout.widget_countdown_item_shadow_light -> R.layout.widget_countdown_item_stacked_shadow_light
         else -> R.layout.widget_countdown_item_stacked
     }
+    val (titleFamily, valueFamily) = widgetItemFontFamilies(cleanFontPreset)
+    val bottomPaddingPx = dp(textStyle.paddingVerticalDp + ((textStyle.dividerHeightDp - 6).coerceAtLeast(0) / 2))
     return RemoteViews(context.packageName, layout).apply {
-        setTextViewText(R.id.widget_item_title, item.title)
-        setTextViewText(R.id.widget_item_value, fitted.text)
+        setInt(R.id.widget_item_dot, "setColorFilter", item.markerColor)
+        setTextViewText(R.id.widget_item_title, applyFontFamilySpan(item.title, titleFamily))
+        setTextViewText(R.id.widget_item_value, applyFontFamilySpan(fitted.text, valueFamily))
         setContentDescription(R.id.widget_item_root, item.contentDescription)
         setWidgetTextColors(
             context, renderStyle,
@@ -127,11 +151,27 @@ internal fun buildWidgetItemRemoteViews(
             dp(textStyle.paddingHorizontalDp),
             dp(textStyle.paddingVerticalDp),
             dp(textStyle.paddingHorizontalDp),
-            dp(textStyle.paddingVerticalDp)
+            bottomPaddingPx
         )
         setOnClickFillInIntent(
             R.id.widget_item_root,
             Intent().apply { putExtra("open_event_id", item.eventId) }
         )
+    }
+}
+
+private fun widgetItemFontFamilies(fontPreset: Int): Pair<String?, String?> = when (fontPreset) {
+    FONT_PRESET_SONG_TITLE_SANS_BODY -> "sans-serif" to "serif"
+    FONT_PRESET_NOTO_SERIF_SC,
+    FONT_PRESET_ZCOOL_XIAOWEI,
+    FONT_PRESET_SYSTEM_SERIF -> "serif" to "serif"
+    FONT_PRESET_SYSTEM_SANS -> "sans-serif" to "sans-serif"
+    else -> null to null
+}
+
+private fun applyFontFamilySpan(text: String, family: String?): CharSequence {
+    if (family == null || text.isEmpty()) return text
+    return SpannableString(text).apply {
+        setSpan(TypefaceSpan(family), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 }

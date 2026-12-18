@@ -1,5 +1,6 @@
 package com.example.timeapk.widget
 
+import com.example.timeapk.ui.utils.DisplayModes
 import org.json.JSONObject
 
 const val SIZE_TEMPLATE_2X2 = 0
@@ -59,6 +60,14 @@ private const val FIELD_DISPLAY_POLICY = "displayPolicy"
 private const val FIELD_SHOW_LUNAR_PREFIX = "showLunarPrefix"
 private const val FIELD_CONTRAST_MODE = "contrastMode"
 private const val FIELD_FONT_SCALE = "fontScale"
+private const val FIELD_DISPLAY_MODE = "displayMode"
+
+internal val SUPPORTED_WIDGET_DISPLAY_MODES = setOf(
+    DisplayModes.PAST_DAYS,
+    DisplayModes.UNTIL_DAYS,
+    DisplayModes.UNTIL_YMD,
+    DisplayModes.MILESTONE
+)
 
 data class WidgetConfig(
     val version: Int = VERSION,
@@ -74,7 +83,8 @@ data class WidgetConfig(
     val displayPolicy: Int = DISPLAY_POLICY_AUTO,
     val showLunarPrefix: Boolean = true,
     val contrastMode: Int = CONTRAST_AUTO,
-    val fontScale: Float = 1.0f
+    val fontScale: Float = 1.0f,
+    val displayMode: Int? = null
 ) {
     val sizeTemplate: Int
         get() = sizeTemplateForCells(widthCells, heightCells)
@@ -84,7 +94,7 @@ data class WidgetConfig(
         private const val FONT_SCALE_MIN = 0.85f
         private const val FONT_SCALE_MAX = 1.60f
         private const val CELL_COUNT_MIN = 1
-        private const val CELL_COUNT_MAX = 5
+        private const val CELL_COUNT_MAX = 4
 
         fun default(): WidgetConfig = WidgetConfig()
 
@@ -109,7 +119,12 @@ data class WidgetConfig(
                     displayPolicy = obj.optInt(FIELD_DISPLAY_POLICY, DISPLAY_POLICY_AUTO),
                     showLunarPrefix = obj.optBoolean(FIELD_SHOW_LUNAR_PREFIX, true),
                     contrastMode = obj.optInt(FIELD_CONTRAST_MODE, CONTRAST_AUTO),
-                    fontScale = obj.optDouble(FIELD_FONT_SCALE, 1.0).toFloat()
+                    fontScale = obj.optDouble(FIELD_FONT_SCALE, 1.0).toFloat(),
+                    displayMode = if (obj.has(FIELD_DISPLAY_MODE) && !obj.isNull(FIELD_DISPLAY_MODE)) {
+                        obj.optInt(FIELD_DISPLAY_MODE)
+                    } else {
+                        null
+                    }
                 ).sanitize()
             } catch (_: Exception) {
                 default()
@@ -178,7 +193,8 @@ data class WidgetConfig(
                 CONTRAST_DARK_TEXT,
                 fallback = CONTRAST_AUTO
             ),
-            fontScale = sanitizeFontScale(fontScale)
+            fontScale = sanitizeFontScale(fontScale),
+            displayMode = displayMode?.takeIf { it in SUPPORTED_WIDGET_DISPLAY_MODES }
         )
     }
 
@@ -199,6 +215,9 @@ data class WidgetConfig(
             .put(FIELD_SHOW_LUNAR_PREFIX, clean.showLunarPrefix)
             .put(FIELD_CONTRAST_MODE, clean.contrastMode)
             .put(FIELD_FONT_SCALE, clean.fontScale.toDouble())
+            .apply {
+                clean.displayMode?.let { put(FIELD_DISPLAY_MODE, it) }
+            }
             .toString()
     }
 
@@ -217,7 +236,8 @@ data class WidgetConfig(
             displayPolicy,
             showLunarPrefix,
             contrastMode,
-            (fontScale * 100).toInt()
+            (fontScale * 100).toInt(),
+            displayMode ?: -1
         ).joinToString("-")
 }
 

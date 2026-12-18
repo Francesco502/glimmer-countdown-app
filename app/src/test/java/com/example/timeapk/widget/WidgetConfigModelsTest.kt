@@ -65,7 +65,7 @@ class WidgetConfigModelsTest {
         assertEquals(WidgetConfig.VERSION, sanitized.version)
         assertEquals(SIZE_TEMPLATE_2X2, sanitized.sizeTemplate)
         assertEquals(1, json.optInt("widthCells", -1))
-        assertEquals(5, json.optInt("heightCells", -1))
+        assertEquals(4, json.optInt("heightCells", -1))
         assertEquals(APPEARANCE_SYSTEM, sanitized.appearancePreset)
         assertEquals(37, sanitized.backgroundOpacityPercent)
         assertEquals(BORDER_AUTO, sanitized.borderMode)
@@ -139,7 +139,7 @@ class WidgetConfigModelsTest {
         val decodedJson = JSONObject(decoded.toJson())
 
         assertEquals(original, decoded)
-        assertEquals(5, decodedJson.optInt("widthCells", -1))
+        assertEquals(4, decodedJson.optInt("widthCells", -1))
         assertEquals(1, decodedJson.optInt("heightCells", -1))
     }
 
@@ -217,6 +217,20 @@ class WidgetConfigModelsTest {
         assertEquals(second, decoded[202])
         assertFalse(decodeWidgetInstanceConfigs(removed).containsKey(101))
         assertEquals(second, decodeWidgetInstanceConfigs(removed)[202])
+    }
+
+    @Test
+    fun widgetDisplayMode_roundTripsSanitizesAndUpdatesCacheKey() {
+        val modes = listOf(
+            com.example.timeapk.ui.utils.DisplayModes.UNTIL_DAYS,
+            com.example.timeapk.ui.utils.DisplayModes.UNTIL_YMD,
+            com.example.timeapk.ui.utils.DisplayModes.PAST_DAYS,
+            com.example.timeapk.ui.utils.DisplayModes.MILESTONE
+        )
+        val configs = modes.map { WidgetConfig.default().copy(displayMode = it) }
+        assertEquals(configs, configs.map { WidgetConfig.fromJson(it.toJson()) })
+        assertEquals(modes.size, configs.map { it.cacheKey }.distinct().size)
+        assertEquals(null, WidgetConfig.fromJson("""{"displayMode":99}""").displayMode)
     }
 
     @Test

@@ -4,9 +4,9 @@
     <corners android:radius="?attr/widgetBackgroundRadius" />
     <gradient
         android:angle="270"
-        android:endColor="#FFF1F3F0"
-        android:startColor="#FFF5F6F4" />
+        android:endColor="#FFF2EFE7"
+        android:startColor="#FFFAF8F3" />
     <stroke
         android:width="@dimen/widget_stroke_width"
-        android:color="#24202124" />
+        android:color="#24242E2A" />
 </shape>

@@ -90,25 +90,25 @@ class SingleEventWidgetPolicyTest {
     }
 
     @Test
-    fun singleEventLayoutsFollowCornerAndTransparency() {
+    fun singleEventLayoutsFollowCornerModesCleanly() {
         assertEquals(
-            com.example.timeapk.R.layout.widget_single_event_transparent,
+            com.example.timeapk.R.layout.widget_single_event,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(WidgetConfig(appearancePreset = APPEARANCE_TRANSPARENT))
         )
         assertEquals(
-            com.example.timeapk.R.layout.widget_single_event_transparent_corner_small,
+            com.example.timeapk.R.layout.widget_single_event_corner_small,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(
                 WidgetConfig(appearancePreset = APPEARANCE_TRANSPARENT, cornerMode = CORNER_SMALL)
             )
         )
         assertEquals(
-            com.example.timeapk.R.layout.widget_single_event_transparent_corner_medium,
+            com.example.timeapk.R.layout.widget_single_event_corner_medium,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(
                 WidgetConfig(appearancePreset = APPEARANCE_SYSTEM, backgroundOpacityPercent = 0, cornerMode = CORNER_MEDIUM)
             )
         )
         assertEquals(
-            com.example.timeapk.R.layout.widget_single_event_transparent_corner_large,
+            com.example.timeapk.R.layout.widget_single_event_corner_large,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(
                 WidgetConfig(appearancePreset = APPEARANCE_TRANSPARENT, cornerMode = CORNER_LARGE)
             )
@@ -117,6 +117,39 @@ class SingleEventWidgetPolicyTest {
             com.example.timeapk.R.layout.widget_single_event_corner_large,
             WidgetRenderPolicy.resolveSingleEventLayoutResId(WidgetConfig(cornerMode = CORNER_LARGE))
         )
+    }
+
+    @Test
+    fun oneByOneSizingHelpersAndDisplayModeCyclingStayWithinBounds() {
+        assertEquals(6, SingleEventWidgetPolicy.containerPaddingDp(90, 90))
+        assertEquals(12, SingleEventWidgetPolicy.containerPaddingDp(140, 140))
+        assertEquals(16, SingleEventWidgetPolicy.containerPaddingDp(180, 180))
+        assertEquals(1, SingleEventWidgetPolicy.titleMaxLines(90, 90))
+        assertEquals(2, SingleEventWidgetPolicy.titleMaxLines(180, 180))
+        assertTrue(SingleEventWidgetPolicy.labelTextSp(90, 90, 1.6f) <= 11f)
+        assertTrue(SingleEventWidgetPolicy.dateTextSp(140, 140, 1.6f) <= 13f)
+
+        val repeatingState = EventUiState(
+            event = Event(
+                id = 7,
+                title = "Anniversary",
+                date = 0L,
+                category = com.example.timeapk.data.CATEGORY_ANNIVERSARY,
+                repeatType = com.example.timeapk.data.REPEAT_YEARLY
+            ),
+            daysRemaining = 20,
+            isPast = false,
+            nextOccurrenceDate = today.plusDays(20),
+            nextMilestoneDays = 80,
+            nextMilestoneValue = 100
+        )
+        val firstNext = SingleEventWidgetPolicy.nextDisplayMode(
+            state = repeatingState,
+            currentMode = com.example.timeapk.ui.utils.DisplayModes.UNTIL_DAYS,
+            showMilestone = true,
+            today = today
+        )
+        assertEquals(com.example.timeapk.ui.utils.DisplayModes.UNTIL_YMD, firstNext)
     }
 
     @Test

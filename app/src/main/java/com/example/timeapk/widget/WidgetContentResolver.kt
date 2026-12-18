@@ -1,22 +1,30 @@
 package com.example.timeapk.widget
 
-import android.content.Context
 import android.appwidget.AppWidgetManager
-import com.example.timeapk.data.CATEGORY_BIRTHDAY
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
+import com.example.timeapk.data.CATEGORY_BIRTHDAY
 import com.example.timeapk.data.REPEAT_NONE
-import com.example.timeapk.data.REPEAT_YEARLY
+import com.example.timeapk.ui.common.categoryColor
 import com.example.timeapk.ui.home.EventUiState
+import com.example.timeapk.ui.home.HomeEventColorPolicy
 import com.example.timeapk.ui.home.SortType
 import com.example.timeapk.ui.home.applyHomeSort
 import com.example.timeapk.ui.home.getMilestoneLabel
 import com.example.timeapk.ui.home.toEventUiState
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
+import com.example.timeapk.ui.theme.SongPalette
+import com.example.timeapk.ui.theme.sanitizeFontPreset
 import com.example.timeapk.ui.utils.DisplayModes
 import com.example.timeapk.ui.utils.eventDateToLocalDate
 import com.example.timeapk.ui.utils.formatBetweenAsYMD
 import com.example.timeapk.ui.utils.formatDays
 import com.example.timeapk.ui.utils.getAvailableDisplayModes
+import com.example.timeapk.ui.utils.parseEventColorOrFallback
+import com.example.timeapk.data.REPEAT_YEARLY
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.Instant
@@ -29,7 +37,8 @@ internal data class WidgetRenderedItem(
     val fullValue: String = value,
     val contentDescription: String = "$title, $fullValue",
     val compactValue: String = value,
-    val shortValue: String = value
+    val shortValue: String = value,
+    val markerColor: Int = 0xFFA3462A.toInt()
 )
 
 internal data class WidgetContentSnapshot(
@@ -40,7 +49,8 @@ internal data class WidgetContentSnapshot(
         WidgetThemeSnapshot(isDark = false, usesSystemPalette = false)
     ),
     val widthDp: Int = 110,
-    val heightDp: Int = widthDp
+    val heightDp: Int = widthDp,
+    val fontPreset: Int = DEFAULT_FONT_PRESET
 )
 
 internal object WidgetContentResolver {
@@ -65,11 +75,6 @@ internal object WidgetContentResolver {
         val prefs = app.userPrefs
         val widgetContext = widgetLanguageContext(context)
         val options = appWidgetId?.let { AppWidgetManager.getInstance(context).getAppWidgetOptions(it) }
-        // Use the smaller host width so the same collection also fits after rotation.
-        val widthDp = previewWidthDp ?: listOfNotNull(
-            options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
-            options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
-        ).filter { it > 0 }.minOrNull() ?: 110
         val milestones = prefs.customMilestonesFlow.first()
         val pinnedEventIds = prefs.pinnedEventIdsFlow.first()
         val customEventOrder = prefs.customEventOrderFlow.first()
@@ -78,14 +83,30 @@ internal object WidgetContentResolver {
         val perEventModes = prefs.perEventDateDeltaDisplayModesFlow.first()
         val showMilestone = prefs.showMilestoneFlow.first()
         val smartMilestonesEnabled = prefs.smartMilestonesEnabledFlow.first()
+        val fontPreset = sanitizeFontPreset(prefs.fontPresetFlow.first())
+        val customCategories = app.categoryRepository.getAllSnapshot()
         val widgetConfigRepository = WidgetConfigRepository(context)
         val config = (configOverride ?: if (appWidgetId != null) {
             widgetConfigRepository.getConfigForWidget(appWidgetId)
         } else {
             widgetConfigRepository.getDefaultConfig()
         }).sanitize()
+        val (resolvedWidthDp, resolvedHeightDp) = WidgetSizeBucket.resolveRenderSizeDp(
+            context = context,
+            options = options,
+            fallbackWidthDp = WidgetSizeBucket.nominalDimensionDp(config.widthCells),
+            fallbackHeightDp = WidgetSizeBucket.nominalDimensionDp(config.heightCells)
+        )
+        val widthDp = previewWidthDp ?: resolvedWidthDp
+        val heightDp = previewHeightDp ?: resolvedHeightDp
         val textStyle = WidgetStylePolicy.resolve(sizeBucket, config.fontScale, config.densityMode)
-        val renderStyle = WidgetRenderPolicy.resolve(config, WidgetThemeResolver.resolve(context))
+        val renderStyle = WidgetRenderPolicy.resolve(config, WidgetThemeResolver.resolveFromPreferences(context))
+        val paperSurfaceColor = when {
+            config.appearancePreset == APPEARANCE_SEAL && renderStyle.isDark -> SongPalette.SealDark
+            config.appearancePreset == APPEARANCE_SEAL -> SongPalette.Seal
+            renderStyle.isDark -> SongPalette.DarkPaper
+            else -> SongPalette.PaperWarm
+        }
 
         val now = Instant.now()
         val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
@@ -95,6 +116,13 @@ internal object WidgetContentResolver {
             .let { filterAndSortStates(it, config, pinnedEventIds, customEventOrder, homeSortType) }
 
         val items = ordered.map { state ->
+            val rawCategoryColor = categoryColor(state.event.category, customCategories)
+            val baseColor = parseEventColorOrFallback(state.event.colorHex, rawCategoryColor)
+            val markerColor = HomeEventColorPolicy.categoryMarker(
+                category = baseColor,
+                ink = Color(renderStyle.primaryTextColor),
+                paper = paperSurfaceColor
+            ).toArgb()
             buildRenderedItem(
                 context = widgetContext,
                 state = state,
@@ -103,7 +131,8 @@ internal object WidgetContentResolver {
                 showMilestone = showMilestone,
                 showLunarPrefix = config.showLunarPrefix,
                 textStyle = textStyle,
-                today = today
+                today = today,
+                markerColor = markerColor
             )
         }
 
@@ -112,7 +141,8 @@ internal object WidgetContentResolver {
             textStyle = textStyle,
             renderStyle = renderStyle,
             widthDp = widthDp,
-            heightDp = previewHeightDp ?: widthDp
+            heightDp = heightDp,
+            fontPreset = fontPreset
         )
     }
 
@@ -190,7 +220,8 @@ internal object WidgetContentResolver {
         showMilestone: Boolean,
         showLunarPrefix: Boolean,
         textStyle: WidgetTextStyle,
-        today: LocalDate
+        today: LocalDate,
+        markerColor: Int = 0xFFA3462A.toInt()
     ): WidgetRenderedItem {
         val targetLocalDate = eventDateToLocalDate(state.event.date)
         val isRepeating = state.event.repeatType != REPEAT_NONE
@@ -221,7 +252,8 @@ internal object WidgetContentResolver {
             value = valueText,
             fullValue = fullValueText,
             compactValue = compactValueText,
-            shortValue = shortestValueText
+            shortValue = shortestValueText,
+            markerColor = markerColor
         )
     }
 

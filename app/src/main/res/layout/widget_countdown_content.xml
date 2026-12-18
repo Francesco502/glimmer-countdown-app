@@ -21,7 +21,7 @@
             android:id="@+id/widget_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:divider="@android:color/transparent"
+            android:divider="@drawable/widget_list_divider"
             android:dividerHeight="6dp"
             android:scrollbars="none" />
 
