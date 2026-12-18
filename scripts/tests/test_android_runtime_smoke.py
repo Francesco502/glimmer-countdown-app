@@ -181,6 +181,12 @@ class UpgradeVersionTest(unittest.TestCase):
         self.assertIn(baseline_sha256, evidence)
         self.assertIn(f"{baseline_size:,}", evidence)
 
+    def test_upgrade_returns_from_detail_to_home_before_install(self):
+        source = (Path(__file__).resolve().parents[1] / "android-runtime-smoke.py").read_text(encoding="utf-8")
+        section = source.split('self.stage = "upgrade-05-baseline-fields"', 1)[1].split('self.stage = "upgrade-06-install"', 1)[0]
+        self.assertIn("self.return_home_if_on_detail()", section)
+        self.assertLess(section.index("self.return_home_if_on_detail()"), section.index('self.seek("baseline home before install"'))
+
 
 if __name__ == "__main__":
     unittest.main()

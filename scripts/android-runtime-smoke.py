@@ -554,6 +554,14 @@ class Smoke:
         self.checkpoint(self.stage)
         self.hide_keyboard()
         self.tap_action("back")
+        self.seek(
+            "baseline detail or home before install",
+            lambda tree: tree.root if (
+                tree.action(LABELS["add"]) is not None
+                or tree.contains(("Event detail", "事件详情"))
+            ) else None,
+        )
+        self.return_home_if_on_detail()
         self.seek("baseline home before install", lambda tree: tree.action(LABELS["add"]))
 
         self.stage = "upgrade-06-install"
