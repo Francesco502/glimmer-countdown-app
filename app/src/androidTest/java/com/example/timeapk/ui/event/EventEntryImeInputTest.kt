@@ -145,6 +145,8 @@ class EventEntryImeInputTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { enteredTitle.fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNode(hasSetTextAction() and hasText(title)).assertExists()
 
+        val moreOptionsLabel = composeRule.activity.getString(R.string.event_entry_more_options)
+        composeRule.onNodeWithText(moreOptionsLabel).performScrollTo().performClick()
         val noteField = composeRule.onNodeWithContentDescription(noteLabel)
         noteField.performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {

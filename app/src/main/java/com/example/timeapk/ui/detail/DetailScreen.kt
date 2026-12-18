@@ -1,12 +1,14 @@
 package com.example.timeapk.ui.detail
 
 import android.graphics.Bitmap
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,14 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
@@ -46,13 +48,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
 import androidx.core.content.res.ResourcesCompat
 import com.example.timeapk.ui.common.categoryColor
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.ui.theme.FONT_PRESET_DEFAULT
 import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
 import com.example.timeapk.ui.theme.FONT_PRESET_SONG_TITLE_SANS_BODY
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SANS
 import com.example.timeapk.ui.theme.FONT_PRESET_SYSTEM_SERIF
 import com.example.timeapk.ui.theme.FONT_PRESET_ZCOOL_XIAOWEI
+import com.example.timeapk.ui.theme.InkRuleLine
 import com.example.timeapk.ui.theme.SONG_OPTICAL_WGHT_SMALL
+import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongFilterChip
 import com.example.timeapk.ui.theme.SongOpticalTypefaceResolver
 import com.example.timeapk.data.REPEAT_WEEKLY
@@ -63,8 +68,6 @@ import com.example.timeapk.ui.common.EventImageStore
 import com.example.timeapk.ui.common.categoryLabel
 import com.example.timeapk.ui.common.rememberEventImage
 import com.example.timeapk.ui.components.SongConfirmDialog
-import com.example.timeapk.ui.components.SongDialogButton
-import com.example.timeapk.ui.components.SongFormDialog
 import com.example.timeapk.ui.home.EventUiState
 import com.example.timeapk.ui.home.milestoneLabel
 import com.example.timeapk.ui.reminder.buildReminderStatus
@@ -96,12 +99,15 @@ fun DetailScreen(
     modifier: Modifier = Modifier,
     eventMissing: Boolean = false,
     showBackButton: Boolean = true,
-    onArchiveChange: ((Boolean) -> Unit)? = null
+    onArchiveChange: ((Boolean) -> Unit)? = null,
+    autoOpenShare: Boolean = false
 ) {
     val context = LocalContext.current
-    val locale = LocalConfiguration.current.locales[0]
+    val configuration = LocalConfiguration.current
+    val locale = configuration.locales[0]
     val prefs = (context.applicationContext as TimeApplication).userPrefs
     val scope = rememberCoroutineScope()
+    val haptics = rememberSongHaptics()
     val showMilestone by prefs.showMilestoneFlow.collectAsStateWithLifecycle(initialValue = true)
     val customMilestones by prefs.customMilestonesFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_MILESTONE_DAYS)
     val dateFormatMode by prefs.dateFormatModeFlow.collectAsStateWithLifecycle(initialValue = 0)
@@ -113,7 +119,7 @@ fun DetailScreen(
     var isDeleteInProgress by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var shareInProgress by remember { mutableStateOf(false) }
-    // Share results are shown inside the dialog: a snackbar would sit behind the dialog window.
+    // Share results are shown inside the sheet: a snackbar would sit behind the sheet window.
     var shareStatusMessage by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -140,6 +146,15 @@ fun DetailScreen(
             }
         }
         return
+    }
+
+    var autoOpenedShare by rememberSaveable(eventState.event.id, autoOpenShare) { mutableStateOf(false) }
+    LaunchedEffect(autoOpenShare, eventState.event.id) {
+        if (autoOpenShare && !autoOpenedShare) {
+            autoOpenedShare = true
+            shareStatusMessage = null
+            showShareDialog = true
+        }
     }
 
     if (showDeleteConfirm) {
@@ -178,15 +193,8 @@ fun DetailScreen(
         hex = eventState.event.colorHex,
         fallback = categoryColor(eventState.event.category)
     )
-    
-    // Use the resolved theme background, not the system night flag: the user can force
-    // light/dark independently of the system setting in 设置 → 主题与动效.
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val detailCardColor = androidx.compose.ui.graphics.lerp(
-        MaterialTheme.colorScheme.surface,
-        detailBaseColor,
-        if (isDark) 0.15f else 0.08f
-    )
+    // Pure Xuan paper surface with top pigment hairline in DetailHeroCard.
+    val detailCardColor = MaterialTheme.colorScheme.surface
     val detailContentColor = MaterialTheme.colorScheme.onSurface
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -242,6 +250,11 @@ fun DetailScreen(
     }
     val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
     var sharePaper by rememberSaveable(eventState.event.id) { mutableStateOf(SharePaper.Xuan) }
+    var shareLayout by rememberSaveable(eventState.event.id) {
+        mutableStateOf(
+            if (eventState.event.imagePath != null) ShareLayout.FramedPhoto else ShareLayout.Classic
+        )
+    }
     var shareLunar by rememberSaveable(eventState.event.id) { mutableStateOf(eventState.event.isLunar) }
     var shareNote by rememberSaveable(eventState.event.id) { mutableStateOf(false) }
     val shareAssets by produceState<ShareCardAssets?>(null, context, eventState.event.imagePath, fontPreset, showShareDialog) {
@@ -280,6 +293,8 @@ fun DetailScreen(
         backgroundImage = shareAssets?.backgroundImage
     ).copy(
         paper = sharePaper,
+        layout = shareLayout,
+        timeUnit = timeDisplay.unit,
         typeface = shareAssets?.typeface,
         numberTypeface = shareAssets?.numberTypeface,
         lunarText = if (shareLunar) formatLunarDateString(targetLocalDate, context) else null,
@@ -290,168 +305,302 @@ fun DetailScreen(
     }
 
     if (showShareDialog) {
-        SongFormDialog(
-            title = stringResource(R.string.share_card_title),
-            onDismissRequest = { if (!shareInProgress) showShareDialog = false },
-            content = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SharePaper.entries.forEach { paper ->
-                        SongFilterChip(
-                            selected = sharePaper == paper,
-                            label = stringResource(when (paper) {
-                                SharePaper.Xuan -> R.string.share_paper_xuan
-                                SharePaper.Ink -> R.string.share_paper_ink
-                                SharePaper.Celadon -> R.string.share_paper_celadon
-                            }),
-                            enabled = !shareInProgress,
-                            onClick = { sharePaper = paper }
-                        )
-                    }
-                    SongFilterChip(
-                        selected = shareLunar,
-                        label = stringResource(R.string.share_include_lunar),
-                        selectionRole = Role.Checkbox,
-                        enabled = !shareInProgress,
-                        onClick = { shareLunar = !shareLunar }
-                    )
-                    if (eventState.event.note.isNotBlank()) {
-                        SongFilterChip(
-                            selected = shareNote,
-                            label = stringResource(R.string.share_include_note),
-                            selectionRole = Role.Checkbox,
-                            enabled = !shareInProgress,
-                            onClick = { shareNote = !shareNote }
-                        )
-                    }
-                }
-                // Scale the 4:5 preview to fit instead of letting the dialog crop it.
-                BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val previewWidth = minOf(maxWidth, 300.dp)
-                    EventShareCard(
-                        data = shareData,
-                        modifier = Modifier.width(previewWidth).aspectRatio(4f / 5f)
-                    )
-                }
-                if (shareInProgress) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                shareStatusMessage?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            },
-            buttons = {
-                val shareImageSavedText = stringResource(R.string.share_image_saved)
-                val shareImageFailedText = stringResource(R.string.share_image_failed)
-                val shareChooserTitle = stringResource(R.string.share_chooser_title)
-                SongDialogButton(
-                    text = stringResource(R.string.delete_confirm_cancel),
-                    enabled = !shareInProgress,
-                    onClick = { if (!shareInProgress) showShareDialog = false }
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                SongDialogButton(
-                    text = stringResource(R.string.share_save_image),
-                    enabled = !shareInProgress && shareAssetsReady,
-                    onClick = {
-                        if (!shareInProgress && shareAssetsReady) {
-                            shareInProgress = true
-                            scope.launch {
-                                val savedUri = try {
-                                    withRenderedShareImage(shareData) { bitmap ->
-                                        ShareImageStore.saveShareImage(context, bitmap, shareImageName)
-                                    }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    null
-                                } catch (_: OutOfMemoryError) {
-                                    null
-                                } finally {
-                                    shareInProgress = false
-                                }
-                                shareStatusMessage = if (savedUri != null) {
-                                    shareImageSavedText
-                                } else {
-                                    shareImageFailedText
-                                }
-                            }
-                        }
-                    }
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                SongDialogButton(
-                    text = stringResource(R.string.share_send_image),
-                    enabled = !shareInProgress && shareAssetsReady,
-                    onClick = {
-                        if (!shareInProgress && shareAssetsReady) {
-                            shareInProgress = true
-                            scope.launch {
-                                val shared = try {
-                                    val uri = withRenderedShareImage(shareData) { bitmap ->
-                                        ShareImageStore.cacheShareImage(context, bitmap, shareImageName)
-                                    }
-                                    ShareImageStore.shareImage(context, uri, shareChooserTitle)
-                                    true
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    false
-                                } catch (_: OutOfMemoryError) {
-                                    false
-                                } finally {
-                                    shareInProgress = false
-                                }
-                                if (shared) {
-                                    showShareDialog = false
-                                } else {
-                                    shareStatusMessage = shareImageFailedText
-                                }
-                            }
-                        }
-                    }
-                )
-            }
+        val shareSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val targetAspectRatio = if (shareLayout == ShareLayout.Story) 9f / 16f else 4f / 5f
+        val animatedAspectRatio by animateFloatAsState(
+            targetValue = targetAspectRatio,
+            animationSpec = AnimationSpecs.smallTween(),
+            label = "sharePreviewAspectRatio"
         )
+        val maxPreviewHeight = (configuration.screenHeightDp * 0.36f).dp.coerceIn(200.dp, 340.dp)
+        val shareImageSavedText = stringResource(R.string.share_image_saved)
+        val shareImageFailedText = stringResource(R.string.share_image_failed)
+        val shareChooserTitle = stringResource(R.string.share_chooser_title)
+
+        ModalBottomSheet(
+            onDismissRequest = { if (!shareInProgress) showShareDialog = false },
+            sheetState = shareSheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.share_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(
+                        onClick = { if (!shareInProgress) showShareDialog = false },
+                        enabled = !shareInProgress
+                    ) {
+                        SongLineIcon(
+                            kind = SongLineIconKind.Close,
+                            contentDescription = stringResource(R.string.delete_confirm_cancel),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            size = 18.dp
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Clean borderless preview stage centered with animated 4:5 or 9:16 aspect ratio.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(maxPreviewHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EventShareCard(
+                            data = shareData,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(animatedAspectRatio)
+                        )
+                    }
+
+                    if (shareInProgress) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    shareStatusMessage?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    // Distinct radio group for Paper.
+                    ShareStudioOptionRow(label = stringResource(R.string.share_paper_label)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SharePaper.entries.forEach { paper ->
+                                SongFilterChip(
+                                    selected = sharePaper == paper,
+                                    label = stringResource(when (paper) {
+                                        SharePaper.Xuan -> R.string.share_paper_xuan
+                                        SharePaper.Ink -> R.string.share_paper_ink
+                                        SharePaper.Celadon -> R.string.share_paper_celadon
+                                    }),
+                                    enabled = !shareInProgress,
+                                    onClick = {
+                                        haptics.tick()
+                                        sharePaper = paper
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Distinct radio group for Layout.
+                    ShareStudioOptionRow(label = stringResource(R.string.share_layout_label)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ShareLayout.entries.forEach { layout ->
+                                SongFilterChip(
+                                    selected = shareLayout == layout,
+                                    label = stringResource(when (layout) {
+                                        ShareLayout.Classic -> R.string.share_layout_classic
+                                        ShareLayout.FramedPhoto -> R.string.share_layout_framed_photo
+                                        ShareLayout.Story -> R.string.share_layout_story
+                                    }),
+                                    enabled = !shareInProgress,
+                                    onClick = {
+                                        haptics.tick()
+                                        shareLayout = layout
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Distinct toggle chips for Lunar / Note.
+                    ShareStudioOptionRow(label = stringResource(R.string.share_options_label)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SongFilterChip(
+                                selected = shareLunar,
+                                label = stringResource(R.string.share_include_lunar),
+                                selectionRole = Role.Checkbox,
+                                enabled = !shareInProgress,
+                                onClick = {
+                                    val next = !shareLunar
+                                    haptics.toggle(next)
+                                    shareLunar = next
+                                }
+                            )
+                            if (eventState.event.note.isNotBlank()) {
+                                SongFilterChip(
+                                    selected = shareNote,
+                                    label = stringResource(R.string.share_include_note),
+                                    selectionRole = Role.Checkbox,
+                                    enabled = !shareInProgress,
+                                    onClick = {
+                                        val next = !shareNote
+                                        haptics.toggle(next)
+                                        shareNote = next
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShareStudioActionButton(
+                        text = stringResource(R.string.share_save_image),
+                        filled = false,
+                        enabled = !shareInProgress && shareAssetsReady,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (!shareInProgress && shareAssetsReady) {
+                                shareInProgress = true
+                                scope.launch {
+                                    val savedUri = try {
+                                        withRenderedShareImage(shareData) { bitmap ->
+                                            ShareImageStore.saveShareImage(context, bitmap, shareImageName)
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        null
+                                    } catch (_: OutOfMemoryError) {
+                                        null
+                                    } finally {
+                                        shareInProgress = false
+                                    }
+                                    if (savedUri != null) {
+                                        haptics.confirm()
+                                        shareStatusMessage = shareImageSavedText
+                                    } else {
+                                        haptics.reject()
+                                        shareStatusMessage = shareImageFailedText
+                                    }
+                                }
+                            }
+                        }
+                    )
+                    ShareStudioActionButton(
+                        text = stringResource(R.string.share_send_image),
+                        filled = true,
+                        enabled = !shareInProgress && shareAssetsReady,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (!shareInProgress && shareAssetsReady) {
+                                shareInProgress = true
+                                scope.launch {
+                                    val shared = try {
+                                        val uri = withRenderedShareImage(shareData) { bitmap ->
+                                            ShareImageStore.cacheShareImage(context, bitmap, shareImageName)
+                                        }
+                                        ShareImageStore.shareImage(context, uri, shareChooserTitle)
+                                        true
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        false
+                                    } catch (_: OutOfMemoryError) {
+                                        false
+                                    } finally {
+                                        shareInProgress = false
+                                    }
+                                    if (shared) {
+                                        haptics.confirm()
+                                        showShareDialog = false
+                                    } else {
+                                        haptics.reject()
+                                        shareStatusMessage = shareImageFailedText
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            Box(
-                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-                    .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(modifier = Modifier.widthIn(max = DetailContentMaxWidth)) {
-                    DetailBottomActions(
-                        isPinned = eventState.event.id in pinnedEventIds,
-                        onPinClick = {
-                            scope.launch {
-                                prefs.togglePinnedEventId(eventState.event.id)
-                                WidgetUpdater.refreshCountdownWidgets(context)
-                            }
-                        },
-                        onEditClick = onEditClick,
-                        archived = eventState.event.isArchived,
-                        onArchiveClick = if (onArchiveChange != null &&
-                            (eventState.event.isArchived || eventState.event.canArchiveOn(today))
-                        ) {
-                            { onArchiveChange(!eventState.event.isArchived) }
-                        } else null,
-                        onShareClick = {
-                            shareStatusMessage = null
-                            showShareDialog = true
-                        },
-                        onDeleteClick = { showDeleteConfirm = true }
-                    )
+                InkRuleLine()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(modifier = Modifier.widthIn(max = DetailContentMaxWidth)) {
+                        DetailBottomActions(
+                            isPinned = eventState.event.id in pinnedEventIds,
+                            onPinClick = {
+                                scope.launch {
+                                    prefs.togglePinnedEventId(eventState.event.id)
+                                    WidgetUpdater.refreshCountdownWidgets(context)
+                                }
+                            },
+                            onEditClick = onEditClick,
+                            archived = eventState.event.isArchived,
+                            onArchiveClick = if (onArchiveChange != null &&
+                                (eventState.event.isArchived || eventState.event.canArchiveOn(today))
+                            ) {
+                                { onArchiveChange(!eventState.event.isArchived) }
+                            } else null,
+                            onShareClick = {
+                                shareStatusMessage = null
+                                showShareDialog = true
+                            },
+                            onDeleteClick = { showDeleteConfirm = true }
+                        )
+                    }
                 }
             }
         },
@@ -481,12 +630,6 @@ fun DetailScreen(
         }
     ) { innerPadding ->
         val scrollState = rememberScrollState()
-        var contentVisible by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { contentVisible = true }
-        AnimatedVisibility(
-            visible = contentVisible,
-            enter = fadeIn(animationSpec = AnimationSpecs.mediumTween()) + slideInVertically(animationSpec = AnimationSpecs.mediumTweenIntOffset()) { it / 8 }
-        ) {
         Box(
             modifier = modifier
                 .padding(innerPadding)
@@ -494,50 +637,118 @@ fun DetailScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(scrollState)
         ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .widthIn(max = DetailContentMaxWidth)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = DetailContentMaxWidth)
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                DetailHeroCard(
+                    eventState = eventState,
+                    heroImage = heroImage,
+                    categoryName = categoryName,
+                    dateStr = dateStr,
+                    timeDisplay = timeDisplay,
+                    detailBaseColor = detailBaseColor,
+                    detailCardColor = detailCardColor,
+                    detailContentColor = detailContentColor,
+                    availableModes = availableModes,
+                    mode = mode,
+                    targetLocalDate = targetLocalDate,
+                    today = today,
+                    enableSharedTransition = showBackButton,
+                    onShareClick = {
+                        shareStatusMessage = null
+                        showShareDialog = true
+                    },
+                    onTimeDisplayClick = {
+                        val nextModeIndex = (availableModes.indexOf(mode) + 1) % availableModes.size
+                        val nextMode = availableModes[nextModeIndex]
+                        (context.applicationContext as TimeApplication).saveEventDisplayMode(eventState.event.id, nextMode)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                DetailSupplementSections(
+                    eventState = eventState,
+                    targetLocalDate = targetLocalDate,
+                    today = today,
+                    calendarMetaLine = calendarMetaLine,
+                    reminderStatus = reminderStatus,
+                    customMilestones = if (showMilestone) customMilestones else emptyList(),
+                    detailContentColor = detailContentColor,
+                    onReminderActionClick = reminderStatus?.let {
+                        detailReminderStatusAction(context, it.primaryAction, onEditClick)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareStudioOptionRow(
+    label: String,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        content()
+    }
+}
+
+@Composable
+private fun ShareStudioActionButton(
+    text: String,
+    filled: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
+    if (filled) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = shape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         ) {
-            DetailHeroCard(
-                eventState = eventState,
-                heroImage = heroImage,
-                categoryName = categoryName,
-                dateStr = dateStr,
-                timeDisplay = timeDisplay,
-                detailBaseColor = detailBaseColor,
-                detailCardColor = detailCardColor,
-                detailContentColor = detailContentColor,
-                availableModes = availableModes,
-                mode = mode,
-                onTimeDisplayClick = {
-                    val nextModeIndex = (availableModes.indexOf(mode) + 1) % availableModes.size
-                    val nextMode = availableModes[nextModeIndex]
-                    (context.applicationContext as TimeApplication).saveEventDisplayMode(eventState.event.id, nextMode)
-                }
+            Text(
+                text = text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            DetailSupplementSections(
-                eventState = eventState,
-                targetLocalDate = targetLocalDate,
-                today = today,
-                calendarMetaLine = calendarMetaLine,
-                reminderStatus = reminderStatus,
-                customMilestones = if (showMilestone) customMilestones else emptyList(),
-                detailContentColor = detailContentColor,
-                onReminderActionClick = reminderStatus?.let {
-                    detailReminderStatusAction(context, it.primaryAction, onEditClick)
-                }
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = shape,
+            border = BorderStroke(
+                SongDesignTokens.BorderWidth.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong)
             )
-
-
-        }
-        }
+        ) {
+            Text(
+                text = text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -560,7 +771,9 @@ private suspend fun <T> withRenderedShareImage(
 
 internal data class DetailTimeDisplay(
     val value: String,
-    val label: String
+    val unit: String = "",
+    val label: String,
+    val isToday: Boolean = false
 )
 
 internal fun detailTimeDisplayModeLabelRes(mode: Int): Int = when (mode) {
@@ -597,7 +810,11 @@ private fun detailTimeDisplay(
         DisplayModes.PAST_DAYS -> {
             val days = if (isRepeating) eventState.daysPassed else eventState.daysElapsed
             DetailTimeDisplay(
-                value = detailDaysValue(days, locale),
+                value = formatDaysSmart(days, false, locale),
+                unit = pluralStringResource(
+                    R.plurals.days_unit,
+                    days.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+                ),
                 label = stringResource(R.string.days_past_label)
             )
         }
@@ -609,18 +826,30 @@ private fun detailTimeDisplay(
         }
         DisplayModes.UNTIL_DAYS -> {
             if (isToday) {
-                DetailTimeDisplay(value = todayLabel, label = "")
+                DetailTimeDisplay(
+                    value = todayLabel,
+                    label = "",
+                    isToday = true
+                )
             } else {
                 val days = if (isRepeating) eventState.daysLeft else eventState.daysRemaining
                 DetailTimeDisplay(
-                    value = detailDaysValue(days, locale),
+                    value = formatDaysSmart(days, false, locale),
+                    unit = pluralStringResource(
+                        R.plurals.days_unit,
+                        days.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+                    ),
                     label = com.example.timeapk.ui.utils.getUntilLabel(LocalContext.current, eventState)
                 )
             }
         }
         DisplayModes.UNTIL_YMD -> {
             if (isToday) {
-                DetailTimeDisplay(value = todayLabel, label = "")
+                DetailTimeDisplay(
+                    value = todayLabel,
+                    label = "",
+                    isToday = true
+                )
             } else {
                 val days = if (isRepeating) eventState.daysLeft else eventState.daysRemaining
                 DetailTimeDisplay(
@@ -631,8 +860,13 @@ private fun detailTimeDisplay(
         }
         DisplayModes.MILESTONE -> {
             val milestoneVal = eventState.nextMilestoneValue ?: 0L
+            val milestoneDays = eventState.nextMilestoneDays ?: 0L
             DetailTimeDisplay(
-                value = detailDaysValue(eventState.nextMilestoneDays ?: 0L, locale),
+                value = formatDaysSmart(milestoneDays, false, locale),
+                unit = pluralStringResource(
+                    R.plurals.days_unit,
+                    milestoneDays.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+                ),
                 label = stringResource(R.string.milestone_label_prefix, milestoneLabel(milestoneVal, eventState.nextMilestoneReason, eventState.nextMilestoneYears))
             )
         }

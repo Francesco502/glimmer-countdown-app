@@ -775,5 +775,19 @@
     <string name="notification_action_snooze_1h">Snooze 1h</string>
     <string name="notification_action_share">Share</string>
     <string name="notification_action_archive">Archive</string>
+    <!-- v5.0 detail-entry-share -->
+    <string name="event_entry_more_options">More options</string>
+    <string name="event_entry_more_options_summary">Calendar sync, theme color, photo, and note</string>
+    <string name="detail_today_share_cta">Save as keepsake card</string>
+    <string name="detail_cycle_progress_caption">%1$d%% through cycle</string>
+    <string name="detail_milestone_progress_caption">Toward %1$s · %2$d%%</string>
+    <string name="detail_countdown_progress_caption">Toward this day · %1$d%%</string>
+    <string name="detail_section_overview">Event details</string>
+    <string name="share_paper_label">Paper</string>
+    <string name="share_layout_label">Layout</string>
+    <string name="share_layout_classic">Classic</string>
+    <string name="share_layout_framed_photo">Framed photo</string>
+    <string name="share_layout_story">Story</string>
+    <string name="share_options_label">Details</string>
 </resources>
 

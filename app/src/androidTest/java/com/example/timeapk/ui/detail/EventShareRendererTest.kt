@@ -80,4 +80,43 @@ class EventShareRendererTest {
             exported.recycle()
         }
     }
+
+    @Test
+    fun storyAndFramedPhotoLayoutsRenderWithExpectedDimensions() {
+        val story = EventShareImageRenderer().render(
+            EventShareCardData(
+                title = "Story layout",
+                categoryLabel = "Birthday",
+                dateText = "2026-10-09",
+                timeText = "36",
+                timeUnit = "days",
+                timeLabel = "Until next birthday",
+                accentColor = Color(0xFFA3462A),
+                brandText = "Glimmer",
+                layout = ShareLayout.Story
+            )
+        )
+        val framed = EventShareImageRenderer().render(
+            EventShareCardData(
+                title = "Framed photo layout",
+                categoryLabel = "Anniversary",
+                dateText = "2026-10-09",
+                timeText = "128",
+                timeUnit = "days",
+                timeLabel = "Elapsed",
+                accentColor = Color(0xFF3E6675),
+                brandText = "Glimmer",
+                layout = ShareLayout.FramedPhoto
+            )
+        )
+        try {
+            assertEquals(SHARE_IMAGE_WIDTH_PX, story.width)
+            assertEquals(SHARE_STORY_HEIGHT_PX, story.height)
+            assertEquals(SHARE_IMAGE_WIDTH_PX, framed.width)
+            assertEquals(SHARE_IMAGE_HEIGHT_PX, framed.height)
+        } finally {
+            story.recycle()
+            framed.recycle()
+        }
+    }
 }

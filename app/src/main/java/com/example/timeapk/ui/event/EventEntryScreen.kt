@@ -3,11 +3,14 @@ package com.example.timeapk.ui.event
 import android.Manifest
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
@@ -17,11 +20,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,7 +55,10 @@ import com.example.timeapk.ui.components.PermissionActionDialog
 import com.example.timeapk.ui.components.PermissionDialogSpec
 import com.example.timeapk.ui.components.SongConfirmDialog
 import com.example.timeapk.ui.common.SongEventPreviewCard
+import com.example.timeapk.ui.common.categoryColor
 import com.example.timeapk.ui.common.categoryLabel
+import com.example.timeapk.ui.common.rememberEventImage
+import com.example.timeapk.ui.common.rememberSongHaptics
 import kotlinx.coroutines.launch
 import com.example.timeapk.ui.sound.SongSoundEffect
 import com.example.timeapk.ui.sound.rememberSongSoundscape
@@ -57,6 +67,7 @@ import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
 import com.example.timeapk.ui.utils.eventDateToLocalDate
 import com.example.timeapk.ui.utils.getUntilLabel
+import com.example.timeapk.ui.utils.parseEventColorOrFallback
 import com.example.timeapk.ui.home.toEventUiState
 import androidx.compose.ui.res.pluralStringResource
 import com.example.timeapk.ui.utils.getDisplayDateFormatter
@@ -81,6 +92,8 @@ fun EventEntryScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val soundscape = rememberSongSoundscape()
+    val haptics = rememberSongHaptics()
     val eventUiState by viewModel.eventUiState.collectAsStateWithLifecycle()
     val latestEventDetails by rememberUpdatedState(eventUiState.eventDetails)
     val latestNavigateBack by rememberUpdatedState(navigateBack)
@@ -139,15 +152,20 @@ fun EventEntryScreen(
         isRequestingSave = false
         when (result) {
             is SaveEventResult.Success -> {
+                soundscape.play(SongSoundEffect.Commit)
+                haptics.confirm()
                 viewModel.consumeSaveResult()
                 latestNavigateBack()
             }
             is SaveEventResult.PartialSuccess -> {
+                soundscape.play(SongSoundEffect.Commit)
+                haptics.confirm()
                 snackbarHostState.showSnackbar(resources.getString(result.messageResId))
                 viewModel.consumeSaveResult()
                 latestNavigateBack()
             }
             is SaveEventResult.Failure -> {
+                haptics.reject()
                 snackbarHostState.showSnackbar(resources.getString(result.messageResId))
                 viewModel.consumeSaveResult()
             }
@@ -382,7 +400,7 @@ fun EventEntryScreen(
         continueSaveAfterPermissionChecks(details)
     }
 
-    BackHandler(enabled = !showDiscardChangesDialog && permissionDialog == null) {
+    BackHandler(enabled = hasUnsavedChanges && !showDiscardChangesDialog && permissionDialog == null) {
         requestNavigateBack()
     }
 
@@ -481,6 +499,11 @@ fun EventEntryBody(
         previewDate.format(dateFormatter)
     }
     val previewCategoryLabel = categoryLabel(previewDetails.category)
+    val previewAccentColor = parseEventColorOrFallback(
+        hex = previewDetails.colorHex,
+        fallback = categoryColor(previewDetails.category)
+    )
+    val previewImage = rememberEventImage(previewDetails.imagePath, 400)
     val previewState = remember(previewDetails.date, previewDetails.isLunar, previewDetails.repeatType, previewDetails.category) {
         previewDetails.toEvent().toEventUiState(smartMilestonesEnabled = false)
     }
@@ -516,19 +539,63 @@ fun EventEntryBody(
                 modifier = Modifier.fillMaxWidth()
             )
             // Preview sits below the form so the keyboard never hides the fields being edited.
-            SongEventPreviewCard(
-                title = previewDetails.title.ifBlank { stringResource(R.string.event_preview_untitled) },
-                categoryLabel = previewCategoryLabel,
-                dateText = previewDateText,
-                timeLabel = previewTimeLabel,
-                timeText = previewTime,
-                reminderText = if (previewDetails.remindEnabled) {
-                    stringResource(R.string.cd_reminder_on)
-                } else {
-                    stringResource(R.string.cd_reminder_off)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (previewImage != null) {
+                    val stripShape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
+                    Image(
+                        bitmap = previewImage,
+                        contentDescription = stringResource(R.string.event_entry_image_label),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(84.dp)
+                            .clip(stripShape)
+                            .border(
+                                SongDesignTokens.BorderWidth.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaStrong),
+                                stripShape
+                            )
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    SongEventPreviewCard(
+                        title = previewDetails.title.ifBlank { stringResource(R.string.event_preview_untitled) },
+                        categoryLabel = previewCategoryLabel,
+                        dateText = previewDateText,
+                        timeLabel = previewTimeLabel,
+                        timeText = previewTime,
+                        reminderText = if (previewDetails.remindEnabled) {
+                            stringResource(R.string.cd_reminder_on)
+                        } else {
+                            stringResource(R.string.cd_reminder_off)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = SongDesignTokens.StandardRadius.dp,
+                                    topEnd = SongDesignTokens.StandardRadius.dp
+                                )
+                            )
+                            .background(previewAccentColor)
+                            .align(Alignment.TopCenter)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 18.dp, end = 16.dp)
+                            .size(8.dp)
+                            .background(previewAccentColor, CircleShape)
+                    )
+                }
+            }
 
         }
     }
@@ -540,7 +607,6 @@ private fun EventEntrySaveBar(
     isSaving: Boolean,
     onSaveClick: () -> Unit
 ) {
-    val soundscape = rememberSongSoundscape()
     Surface(
         color = MaterialTheme.colorScheme.background,
         shadowElevation = 0.dp,
@@ -560,10 +626,7 @@ private fun EventEntrySaveBar(
                 contentAlignment = Alignment.Center
             ) {
                 SongSaveSlip(
-                    onClick = {
-                        soundscape.play(SongSoundEffect.Commit)
-                        onSaveClick()
-                    },
+                    onClick = onSaveClick,
                     enabled = enabled,
                     isSaving = isSaving,
                     modifier = Modifier
@@ -599,11 +662,15 @@ private fun SongSaveSlip(
             .heightIn(min = 48.dp)
             .clickable(
                 enabled = enabled && !isSaving,
+                role = Role.Button,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .semantics { contentDescription = label },
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            },
         shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
         color = containerColor
     ) {

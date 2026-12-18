@@ -27,6 +27,10 @@ enum class SharePaper {
     Xuan, Ink, Celadon
 }
 
+enum class ShareLayout {
+    Classic, FramedPhoto, Story
+}
+
 data class EventShareCardData(
     val title: String,
     val categoryLabel: String,
@@ -41,7 +45,9 @@ data class EventShareCardData(
     val typeface: Typeface? = null,
     val numberTypeface: Typeface? = null,
     val lunarText: String? = null,
-    val note: String? = null
+    val note: String? = null,
+    val layout: ShareLayout = ShareLayout.Classic,
+    val timeUnit: String = ""
 )
 
 fun buildEventShareCardData(
@@ -90,9 +96,14 @@ fun EventShareCard(
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         val bitmap = rendered?.getOrNull()
         if (bitmap != null) {
+            val formattedTime = if (data.timeUnit.isNotBlank()) {
+                "${data.timeText}${data.timeUnit}"
+            } else {
+                data.timeText
+            }
             Image(
                 bitmap = remember(bitmap) { bitmap.asImageBitmap() },
-                contentDescription = listOf(data.categoryLabel, data.title, data.dateText, data.timeText, data.timeLabel)
+                contentDescription = listOf(data.categoryLabel, data.title, data.dateText, formattedTime, data.timeLabel)
                     .filter(String::isNotBlank).joinToString(", "),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit
