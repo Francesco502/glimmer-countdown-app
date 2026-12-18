@@ -142,7 +142,13 @@ class EventEntryImeInputTest {
         composeRule.waitForIdle()
         shellInputText(title)
         val enteredTitle = composeRule.onAllNodes(hasSetTextAction() and hasText(title))
-        composeRule.waitUntil(timeoutMillis = 5_000) { enteredTitle.fetchSemanticsNodes().isNotEmpty() }
+        runCatching {
+            composeRule.waitUntil(timeoutMillis = 5_000) { enteredTitle.fetchSemanticsNodes().isNotEmpty() }
+        }
+        assertEquals(
+            AnnotatedString(title),
+            titleField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)
+        )
         composeRule.onNode(hasSetTextAction() and hasText(title)).assertExists()
 
         val moreOptionsLabel = composeRule.activity.getString(R.string.event_entry_more_options)
@@ -156,7 +162,13 @@ class EventEntryImeInputTest {
         composeRule.waitForIdle()
         shellInputText(note)
         val enteredNote = composeRule.onAllNodes(hasSetTextAction() and hasText(note))
-        composeRule.waitUntil(timeoutMillis = 5_000) { enteredNote.fetchSemanticsNodes().isNotEmpty() }
+        runCatching {
+            composeRule.waitUntil(timeoutMillis = 5_000) { enteredNote.fetchSemanticsNodes().isNotEmpty() }
+        }
+        assertEquals(
+            AnnotatedString(note),
+            noteField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)
+        )
         composeRule.onNode(hasSetTextAction() and hasText(title)).assertExists()
         composeRule.onNode(hasSetTextAction() and hasText(note)).assertExists()
 
@@ -180,14 +192,23 @@ class EventEntryImeInputTest {
 
     private fun waitForImeInputReady() {
         var nextDumpUptimeMs = 0L
+        var consecutiveReady = 0
         composeRule.waitUntil(timeoutMillis = 15_000) {
             val hasFocus = composeRule.runOnUiThread { composeRule.activity.currentFocus != null }
-            if (!hasFocus) return@waitUntil false
+            if (!hasFocus) {
+                consecutiveReady = 0
+                return@waitUntil false
+            }
             val now = SystemClock.uptimeMillis()
             if (now < nextDumpUptimeMs) return@waitUntil false
-            nextDumpUptimeMs = now + 150L
+            nextDumpUptimeMs = now + IME_POLL_INTERVAL_MS
             val imeState = shellCommand("dumpsys input_method")
-            IME_READY_FLAGS.all { it.containsMatchIn(imeState) }
+            if (IME_READY_FLAGS.all { it.containsMatchIn(imeState) }) {
+                consecutiveReady += 1
+            } else {
+                consecutiveReady = 0
+            }
+            consecutiveReady >= REQUIRED_CONSECUTIVE_IME_READY_POLLS
         }
     }
 
@@ -216,6 +237,8 @@ class EventEntryImeInputTest {
         const val PINYIN_COMPOSING_TEXT = "pin"
         const val COMMITTED_CHINESE_TEXT = "拼"
         const val EXPECTED_TITLE = "拼1"
+        const val IME_POLL_INTERVAL_MS = 300L
+        const val REQUIRED_CONSECUTIVE_IME_READY_POLLS = 3
         val IME_READY_FLAGS = listOf(
             Regex("""\bmInputShown=true\b"""),
             Regex("""\bmInputViewStarted=true\b"""),
