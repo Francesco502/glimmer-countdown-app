@@ -27,6 +27,17 @@ class WidgetLayoutResourceTest {
     }
 
     @Test
+    fun listWidget_usesTransparentRowDividerWithoutLineDrawables() {
+        val sharedContent = readLayoutText("layout/widget_countdown_content.xml")
+        assertTrue(sharedContent.contains("android:divider=\"@android:color/transparent\""))
+        assertFalse(sharedContent.contains("widget_list_divider"))
+
+        val resRoot = File("src/main/res").takeIf(File::exists) ?: File("app/src/main/res")
+        assertFalse(File(resRoot, "drawable/widget_list_divider.xml").exists())
+        assertFalse(File(resRoot, "drawable-night/widget_list_divider.xml").exists())
+    }
+
+    @Test
     fun singleEventCornerLayouts_keepDistinctBackgroundLayoutsAndV31ClipToOutline() {
         listOf(
             "layout/widget_single_event_corner_small.xml",
