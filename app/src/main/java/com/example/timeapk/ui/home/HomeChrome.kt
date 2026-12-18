@@ -1,29 +1,14 @@
 package com.example.timeapk.ui.home
 
-import android.os.Build
 import android.view.View
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -33,59 +18,33 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.timeapk.R
-import com.example.timeapk.TimeApplication
-import com.example.timeapk.ui.common.categoryLabel
 import com.example.timeapk.ui.common.categoryOptions
-import com.example.timeapk.ui.components.SongConfirmDialog
+import com.example.timeapk.ui.common.rememberSongHaptics
+import com.example.timeapk.ui.components.rememberPressScale
 import com.example.timeapk.ui.sound.SongSoundEffect
 import com.example.timeapk.ui.sound.rememberSongSoundscape
-import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
 import com.example.timeapk.ui.theme.SongModeTabRow
 import com.example.timeapk.ui.theme.SongPaperSurface
 import com.example.timeapk.ui.theme.SongSealLabel
-import com.example.timeapk.ui.utils.getAvailableDisplayModes
-import com.example.timeapk.ui.utils.getDisplayDateFormatter
-import kotlinx.coroutines.launch
-import org.burnoutcrew.reorderable.ReorderableItem
-import org.burnoutcrew.reorderable.detectReorderAfterLongPress
-import org.burnoutcrew.reorderable.rememberReorderableLazyListState
-import org.burnoutcrew.reorderable.reorderable
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 private val HomeOverflowActionItemHeight = 48.dp
 
@@ -146,22 +105,29 @@ internal fun HomeDisplayModeSegmentedControl(
     )
 }
 
-/** Seal-styled add button: a solid vermilion square that reads as the primary action. */
+/** Seal-styled add button: a solid vermilion rounded square that reads as the primary action. */
 @Composable
 internal fun HomeAddButton(
     onClick: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberSongHaptics()
+    val (pressModifier, interactionSource) = rememberPressScale()
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
+        interactionSource = interactionSource,
         modifier = modifier
+            .then(pressModifier)
             .size(SongDesignTokens.FabSize.dp)
             .semantics { this.contentDescription = contentDescription },
-        shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp),
+        shape = RoundedCornerShape(SongDesignTokens.RadiusLg.dp),
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        shadowElevation = 2.dp
+        shadowElevation = 4.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
             SongLineIcon(
@@ -465,59 +431,16 @@ private fun SongActionSlip(
             .widthIn(min = 228.dp, max = 276.dp)
             .heightIn(max = 460.dp)
             .padding(end = 8.dp),
-        backgroundColor = MaterialTheme.colorScheme.surface,
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
+        backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
+        shadowElevation = 4.dp
     ) {
-        Box {
-            SongActionSlipFoldDecoration(modifier = Modifier.matchParentSize())
-            Column(
-                modifier = Modifier
-                    .padding(start = 12.dp, top = 12.dp, end = 18.dp, bottom = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                content = content
-            )
-        }
-    }
-}
-
-@Composable
-private fun SongActionSlipFoldDecoration(modifier: Modifier = Modifier) {
-    val primary = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.outline
-    Canvas(modifier = modifier) {
-        val fold = 30.dp.toPx()
-        val right = size.width
-        val path = Path().apply {
-            moveTo(right - fold, 0f)
-            lineTo(right, 0f)
-            lineTo(right, fold)
-            close()
-        }
-        drawPath(path, primary.copy(alpha = 0.055f))
-        drawLine(
-            color = primary.copy(alpha = 0.22f),
-            start = Offset(right - fold, 0f),
-            end = Offset(right, fold),
-            strokeWidth = SongDesignTokens.BorderWidth.dp.toPx()
-        )
-        drawLine(
-            color = outline.copy(alpha = 0.10f),
-            start = Offset(right - 8.dp.toPx(), fold + 8.dp.toPx()),
-            end = Offset(right - 8.dp.toPx(), size.height - 10.dp.toPx()),
-            strokeWidth = SongDesignTokens.BorderWidth.dp.toPx()
-        )
-        drawPath(
-            Path().apply {
-                moveTo(14.dp.toPx(), 8.dp.toPx())
-                cubicTo(
-                    64.dp.toPx(), 4.dp.toPx(),
-                    size.width - 72.dp.toPx(), 10.dp.toPx(),
-                    size.width - 44.dp.toPx(), 6.dp.toPx()
-                )
-            },
-            color = outline.copy(alpha = 0.12f),
-            style = Stroke(width = SongDesignTokens.BorderWidth.dp.toPx())
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            content = content
         )
     }
 }
@@ -552,7 +475,10 @@ private fun HomeMenuSectionLabel(text: String) {
 
 @Composable
 private fun TimelineActionTileGrid(items: List<TimelineActionTileSpec>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         items.chunked(2).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -581,6 +507,7 @@ private fun TimelineActionTile(
     val shape = RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
     Column(
         modifier = modifier
+            .heightIn(min = HomeOverflowActionItemHeight)
             .border(
                 BorderStroke(
                     SongDesignTokens.BorderWidth.dp,
@@ -594,7 +521,11 @@ private fun TimelineActionTile(
                 else MaterialTheme.colorScheme.background,
                 shape
             )
-            .clickable(onClick = spec.onClick)
+            .selectable(
+                selected = spec.selected,
+                onClick = spec.onClick,
+                role = Role.RadioButton
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

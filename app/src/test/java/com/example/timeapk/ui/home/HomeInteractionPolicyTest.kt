@@ -145,7 +145,7 @@ class HomeInteractionPolicyTest {
     }
 
     @Test
-    fun categoryInkIsLimitedToTheLedgerMarkerAndCalendarBars() {
+    fun categoryInkSurfacesEventColorPolicyAcrossCardsListAndCalendar() {
         val source = readSource("ui/home/HomeScreen.kt")
         val cardSource = source.substringAfter("fun EventCard(")
             .substringBefore("internal fun EventListItem(")
@@ -153,7 +153,9 @@ class HomeInteractionPolicyTest {
             .substringBefore("internal fun MonthCalendarView(")
         val monthSource = source.substringAfter("internal fun MonthCalendarView(")
 
-        assertFalse(cardSource.contains("event.colorHex"))
+        assertTrue(cardSource.contains("event.colorHex"))
+        assertTrue(cardSource.contains("parseEventColorOrFallback"))
+        assertTrue(cardSource.contains("HomeEventColorPolicy.categoryMarker("))
         assertTrue(listSource.contains("HomeEventColorPolicy.categoryMarker("))
         assertTrue(listSource.contains(".background(marker, CircleShape)"))
         assertTrue(monthSource.contains("HomeEventColorPolicy.categoryMarker("))

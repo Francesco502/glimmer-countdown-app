@@ -1,16 +1,22 @@
 package com.example.timeapk
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -47,8 +53,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.timeapk.data.Event
 import com.example.timeapk.ui.AppViewModelProvider
+import com.example.timeapk.ui.common.FoldablePosture
+import com.example.timeapk.ui.common.LocalAnimatedVisibilityScope
 import com.example.timeapk.ui.common.LocalCustomCategories
+import com.example.timeapk.ui.common.LocalSharedTransitionScope
 import com.example.timeapk.ui.common.WindowWidthClass
+import com.example.timeapk.ui.common.rememberFoldablePosture
 import com.example.timeapk.ui.common.windowWidthClassFor
 import com.example.timeapk.ui.detail.DetailScreen
 import com.example.timeapk.ui.event.EventEntryScreen
@@ -76,11 +86,14 @@ object Routes {
     fun detail(eventId: Int) = "Detail/$eventId"
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TimeApp(
     navController: NavHostController = rememberNavController(),
     initialOpenEventId: Int? = null,
     onOpenEventIdConsumed: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") initialOpenShareEventId: Int? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenShareEventIdConsumed: () -> Unit = {},
     shortcutAction: String? = null,
     onShortcutConsumed: () -> Unit = {}
 ) {
@@ -171,152 +184,228 @@ fun TimeApp(
         onShortcutConsumed()
     }
     val startDestination = Routes.Home
+    val foldablePosture = rememberFoldablePosture()
     CompositionLocalProvider(LocalCustomCategories provides customCategories) {
         Box(Modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
-                enterTransition = {
-                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) +
-                        slideInVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { it / 5 }
-                },
-                exitTransition = {
-                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) +
-                        slideOutVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { -it / 5 }
-                },
-                popEnterTransition = {
-                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) +
-                        slideInVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { -it / 5 }
-                },
-                popExitTransition = {
-                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) +
-                        slideOutVertically(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { it / 5 }
-                }
-            ) {
-                composable(Routes.Home) {
-                    // Wide screens still show detail as a pane inside Home; back clears it first.
-                    BackHandler(enabled = selectedEventIdForDetail != null) {
-                        selectedEventIdForDetail = null
-                    }
-
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val containerWidth = maxWidth
-                        val twoPane = windowWidthClassFor(containerWidth) == WindowWidthClass.Expanded
-                        val homeContent: @Composable (Modifier) -> Unit = { homeModifier ->
-                            HomeScreen(
-                                navigateToItemEntry = {
-                                    AppShortcutManager.reportUsed(app, AppShortcutManager.SHORTCUT_ADD_DATE)
-                                    navController.navigate(Routes.Add)
-                                },
-                                navigateToDetail = { id ->
-                                    if (twoPane) {
-                                        selectedEventIdForDetail = id
-                                    } else {
-                                        navController.navigate(Routes.detail(id)) { launchSingleTop = true }
+            SharedTransitionLayout(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        enterTransition = { fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                        exitTransition = { fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                        popEnterTransition = { fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                        popExitTransition = { fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) }
+                    ) {
+                        composable(
+                            route = Routes.Home,
+                            exitTransition = {
+                                if (targetState.destination.route == Routes.Settings) {
+                                    slideOutHorizontally(animationSpec = AnimationSpecs.lateralTweenIntOffset()) { -it / 4 } +
+                                        fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
+                                } else {
+                                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
+                                }
+                            },
+                            popEnterTransition = {
+                                if (initialState.destination.route == Routes.Settings) {
+                                    slideInHorizontally(animationSpec = AnimationSpecs.lateralTweenIntOffset()) { -it / 4 } +
+                                        fadeIn(animationSpec = AnimationSpecs.mistDissolveTween())
+                                } else {
+                                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween())
+                                }
+                            }
+                        ) {
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                BoxWithConstraints(Modifier.fillMaxSize()) {
+                                    val containerWidth = maxWidth
+                                    val twoPane = windowWidthClassFor(containerWidth) == WindowWidthClass.Expanded
+                                    // Wide screens still show detail as a pane inside Home; back clears it first.
+                                    BackHandler(enabled = twoPane && selectedEventIdForDetail != null) {
+                                        selectedEventIdForDetail = null
                                     }
-                                },
-                                navigateToEdit = { id -> navController.navigate(Routes.edit(id)) },
-                                navigateToSettings = { navController.navigate(Routes.Settings) },
-                                navigateToItemEntryOnDate = { millis ->
-                                    AppShortcutManager.reportUsed(app, AppShortcutManager.SHORTCUT_ADD_DATE)
-                                    app.initialDateForAdd = millis
-                                    navController.navigate(Routes.Add)
-                                },
-                                onDeleteEvent = { state -> deleteWithUndo(state.event) },
-                                selectedEventId = if (twoPane) selectedEventIdForDetail else null,
-                                modifier = homeModifier,
-                                viewModel = homeViewModel,
-                                transientCalendarToken = openCalendarTransientToken
-                            )
-                        }
-                        if (twoPane) {
-                            // 宽屏：左侧列表、右侧详情；未选中时右侧显示提示。
-                            Row(Modifier.fillMaxSize()) {
-                                homeContent(Modifier.width(containerWidth * 0.42f).fillMaxHeight())
-                                Box(
-                                    Modifier
-                                        .width(SongDesignTokens.BorderWidth.dp)
-                                        .fillMaxHeight()
-                                        .background(
-                                            MaterialTheme.colorScheme.outline.copy(
-                                                alpha = SongDesignTokens.BorderAlphaSoft
-                                            )
-                                        )
-                                )
-                                val detailId = selectedEventIdForDetail
-                                Box(Modifier.weight(1f).fillMaxHeight()) {
-                                    if (detailId != null) {
-                                        DetailPane(
-                                            eventId = detailId,
-                                            allEventStatesFlow = homeViewModel.allHomeUiState,
-                                            allEvents = { app.repository.getEventFlow(detailId) },
-                                            onNavigateBack = { selectedEventIdForDetail = null },
-                                            onEditClick = {
+                                    LaunchedEffect(twoPane) {
+                                        if (!twoPane) {
+                                            selectedEventIdForDetail?.let { id ->
                                                 selectedEventIdForDetail = null
-                                                navController.navigate(Routes.edit(detailId)) { launchSingleTop = true }
+                                                navController.navigate(Routes.detail(id)) { launchSingleTop = true }
+                                            }
+                                        }
+                                    }
+                                    val homeContent: @Composable (Modifier) -> Unit = { homeModifier ->
+                                        HomeScreen(
+                                            navigateToItemEntry = {
+                                                AppShortcutManager.reportUsed(app, AppShortcutManager.SHORTCUT_ADD_DATE)
+                                                navController.navigate(Routes.Add)
                                             },
-                                            onArchiveChange = homeViewModel::setArchived,
-                                            onDeleteClick = { event ->
-                                                deleteWithUndo(event)
+                                            navigateToDetail = { id ->
+                                                if (twoPane) {
+                                                    selectedEventIdForDetail = id
+                                                } else {
+                                                    navController.navigate(Routes.detail(id)) { launchSingleTop = true }
+                                                }
                                             },
-                                            showBackButton = false,
-                                            modifier = Modifier.fillMaxSize()
+                                            navigateToEdit = { id -> navController.navigate(Routes.edit(id)) },
+                                            navigateToSettings = { navController.navigate(Routes.Settings) },
+                                            navigateToItemEntryOnDate = { millis ->
+                                                AppShortcutManager.reportUsed(app, AppShortcutManager.SHORTCUT_ADD_DATE)
+                                                app.initialDateForAdd = millis
+                                                navController.navigate(Routes.Add)
+                                            },
+                                            onDeleteEvent = { state -> deleteWithUndo(state.event) },
+                                            selectedEventId = if (twoPane) selectedEventIdForDetail else null,
+                                            twoPane = twoPane,
+                                            modifier = homeModifier,
+                                            viewModel = homeViewModel,
+                                            transientCalendarToken = openCalendarTransientToken
                                         )
+                                    }
+                                    if (twoPane) {
+                                        // 宽屏：左侧列表、右侧详情；未选中时右侧显示提示。
+                                        val leftPaneRatio = when (foldablePosture) {
+                                            is FoldablePosture.BookPosture -> foldablePosture.hingeRatio
+                                            FoldablePosture.Normal -> 0.42f
+                                        }
+                                        Row(Modifier.fillMaxSize()) {
+                                            homeContent(Modifier.width(containerWidth * leftPaneRatio).fillMaxHeight())
+                                            Box(
+                                                Modifier
+                                                    .width(SongDesignTokens.BorderWidth.dp)
+                                                    .fillMaxHeight()
+                                                    .background(
+                                                        MaterialTheme.colorScheme.outline.copy(
+                                                            alpha = SongDesignTokens.BorderAlphaSoft
+                                                        )
+                                                    )
+                                            )
+                                            val detailId = selectedEventIdForDetail
+                                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                                if (detailId != null) {
+                                                    DetailPane(
+                                                        eventId = detailId,
+                                                        allEventStatesFlow = homeViewModel.allHomeUiState,
+                                                        allEvents = { app.repository.getEventFlow(detailId) },
+                                                        onNavigateBack = { selectedEventIdForDetail = null },
+                                                        onEditClick = {
+                                                            selectedEventIdForDetail = null
+                                                            navController.navigate(Routes.edit(detailId)) { launchSingleTop = true }
+                                                        },
+                                                        onArchiveChange = homeViewModel::setArchived,
+                                                        onDeleteClick = { event ->
+                                                            deleteWithUndo(event)
+                                                        },
+                                                        showBackButton = false,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = stringResource(R.string.two_pane_placeholder),
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     } else {
-                                        Text(
-                                            text = stringResource(R.string.two_pane_placeholder),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.align(Alignment.Center).padding(24.dp)
-                                        )
+                                        homeContent(Modifier)
                                     }
                                 }
                             }
-                        } else {
-                            homeContent(Modifier)
+                        }
+                        composable(
+                            route = Routes.Detail,
+                            arguments = listOf(navArgument("eventId") { type = NavType.IntType }),
+                            enterTransition = { fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            exitTransition = { fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            popEnterTransition = { fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            popExitTransition = { fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) }
+                        ) { backStackEntry ->
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                val eventId = backStackEntry.arguments?.getInt("eventId") ?: 0
+                                DetailPane(
+                                    eventId = eventId,
+                                    allEventStatesFlow = homeViewModel.allHomeUiState,
+                                    allEvents = { app.repository.getEventFlow(eventId) },
+                                    onNavigateBack = { navController.popBackStack() },
+                                    onEditClick = {
+                                        navController.navigate(Routes.edit(eventId)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onArchiveChange = homeViewModel::setArchived,
+                                    onDeleteClick = { event -> deleteWithUndo(event) },
+                                    showBackButton = true,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        composable(
+                            route = Routes.Settings,
+                            enterTransition = {
+                                slideInHorizontally(animationSpec = AnimationSpecs.lateralTweenIntOffset()) { it / 4 } +
+                                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween())
+                            },
+                            exitTransition = {
+                                slideOutHorizontally(animationSpec = AnimationSpecs.lateralTweenIntOffset()) { -it / 4 } +
+                                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
+                            },
+                            popEnterTransition = {
+                                slideInHorizontally(animationSpec = AnimationSpecs.lateralTweenIntOffset()) { -it / 4 } +
+                                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween())
+                            },
+                            popExitTransition = {
+                                slideOutHorizontally(animationSpec = AnimationSpecs.lateralTweenIntOffset()) { it / 4 } +
+                                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
+                            }
+                        ) {
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                SettingsScreen(onNavigateBack = { navController.popBackStack() })
+                            }
+                        }
+                        composable(
+                            route = Routes.Add,
+                            enterTransition = {
+                                slideInVertically(animationSpec = AnimationSpecs.modalSheetTweenIntOffset()) { it / 6 } +
+                                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween())
+                            },
+                            exitTransition = { fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            popEnterTransition = { fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            popExitTransition = {
+                                slideOutVertically(animationSpec = AnimationSpecs.modalSheetTweenIntOffset()) { it / 6 } +
+                                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
+                            }
+                        ) {
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                EventEntryScreen(
+                                    eventId = null,
+                                    navigateBack = { navController.popBackStack() }
+                                )
+                            }
+                        }
+                        composable(
+                            route = Routes.Edit,
+                            arguments = listOf(navArgument("eventId") { type = NavType.IntType }),
+                            enterTransition = {
+                                slideInVertically(animationSpec = AnimationSpecs.modalSheetTweenIntOffset()) { it / 6 } +
+                                    fadeIn(animationSpec = AnimationSpecs.mistDissolveTween())
+                            },
+                            exitTransition = { fadeOut(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            popEnterTransition = { fadeIn(animationSpec = AnimationSpecs.mistDissolveTween()) },
+                            popExitTransition = {
+                                slideOutVertically(animationSpec = AnimationSpecs.modalSheetTweenIntOffset()) { it / 6 } +
+                                    fadeOut(animationSpec = AnimationSpecs.mistDissolveTween())
+                            }
+                        ) { backStackEntry ->
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                val eventId = backStackEntry.arguments?.getInt("eventId") ?: 0
+                                EventEntryScreen(
+                                    eventId = eventId,
+                                    navigateBack = { navController.popBackStack() }
+                                )
+                            }
                         }
                     }
-                }
-                composable(
-                    route = Routes.Detail,
-                    arguments = listOf(navArgument("eventId") { type = NavType.IntType })
-                ) { backStackEntry ->
-                    val eventId = backStackEntry.arguments?.getInt("eventId") ?: 0
-                    DetailPane(
-                        eventId = eventId,
-                        allEventStatesFlow = homeViewModel.allHomeUiState,
-                        allEvents = { app.repository.getEventFlow(eventId) },
-                        onNavigateBack = { navController.popBackStack() },
-                        onEditClick = {
-                            navController.navigate(Routes.edit(eventId)) {
-                                popUpTo(Routes.Detail) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        },
-                        onArchiveChange = homeViewModel::setArchived,
-                        onDeleteClick = { event -> deleteWithUndo(event) },
-                        showBackButton = true,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                composable(Routes.Settings) {
-                    SettingsScreen(onNavigateBack = { navController.popBackStack() })
-                }
-                composable(Routes.Add) {
-                    EventEntryScreen(
-                        eventId = null,
-                        navigateBack = { navController.popBackStack() }
-                    )
-                }
-                composable(
-                    route = Routes.Edit,
-                    arguments = listOf(navArgument("eventId") { type = NavType.IntType })
-                ) { backStackEntry ->
-                    val eventId = backStackEntry.arguments?.getInt("eventId") ?: 0
-                    EventEntryScreen(
-                        eventId = eventId,
-                        navigateBack = { navController.popBackStack() }
-                    )
                 }
             }
             AppUpdateFlowHost(app, snackbarHostState)
@@ -324,7 +413,9 @@ fun TimeApp(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 88.dp)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(bottom = 80.dp)
             )
         }
     }

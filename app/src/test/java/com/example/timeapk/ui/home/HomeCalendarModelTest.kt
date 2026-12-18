@@ -1,5 +1,8 @@
 package com.example.timeapk.ui.home
 
+import com.example.timeapk.data.CALENDAR_WEEK_START_MONDAY
+import com.example.timeapk.data.CALENDAR_WEEK_START_SUNDAY
+import com.example.timeapk.data.CALENDAR_WEEK_START_SYSTEM
 import com.example.timeapk.data.CATEGORY_ANNIVERSARY
 import com.example.timeapk.data.CATEGORY_BIRTHDAY
 import com.example.timeapk.data.CATEGORY_OTHER
@@ -12,9 +15,12 @@ import com.example.timeapk.data.REPEAT_YEARLY
 import com.nlf.calendar.Lunar
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 class HomeCalendarModelTest {
 
@@ -262,6 +268,52 @@ class HomeCalendarModelTest {
         assertEquals(1, highlights.anniversaries.totalCount)
         assertEquals(7, highlights.countdowns.totalCount)
         assertEquals(lunarExpected, highlights.birthdays.items.single().date)
+    }
+
+    @Test
+    fun resolveCalendarFirstDayOfWeek_respectsSystemMondayAndSundayPreferences() {
+        assertEquals(
+            WeekFields.of(Locale.US).firstDayOfWeek,
+            resolveCalendarFirstDayOfWeek(CALENDAR_WEEK_START_SYSTEM, Locale.US)
+        )
+        assertEquals(
+            DayOfWeek.SUNDAY,
+            resolveCalendarFirstDayOfWeek(CALENDAR_WEEK_START_SYSTEM, Locale.US)
+        )
+        assertEquals(
+            DayOfWeek.MONDAY,
+            resolveCalendarFirstDayOfWeek(CALENDAR_WEEK_START_SYSTEM, Locale.GERMANY)
+        )
+        assertEquals(
+            DayOfWeek.MONDAY,
+            resolveCalendarFirstDayOfWeek(CALENDAR_WEEK_START_MONDAY, Locale.US)
+        )
+        assertEquals(
+            DayOfWeek.SUNDAY,
+            resolveCalendarFirstDayOfWeek(CALENDAR_WEEK_START_SUNDAY, Locale.GERMANY)
+        )
+    }
+
+    @Test
+    fun orderedDaysOfWeek_andBuildMonthCalendarWeeks_alignGridToWeekStart() {
+        assertEquals(
+            listOf(
+                DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY
+            ),
+            orderedDaysOfWeek(DayOfWeek.SUNDAY)
+        )
+        // March 2026 starts on Sunday (2026-03-01).
+        val march2026 = YearMonth.of(2026, 3)
+        val mondayStartWeeks = buildMonthCalendarWeeks(march2026, DayOfWeek.MONDAY)
+        assertEquals(6, mondayStartWeeks.size)
+        assertEquals(
+            listOf(null, null, null, null, null, null, LocalDate.of(2026, 3, 1)),
+            mondayStartWeeks.first()
+        )
+        val sundayStartWeeks = buildMonthCalendarWeeks(march2026, DayOfWeek.SUNDAY)
+        assertEquals(5, sundayStartWeeks.size)
+        assertEquals(LocalDate.of(2026, 3, 1), sundayStartWeeks.first().first())
     }
 
     private fun eventState(

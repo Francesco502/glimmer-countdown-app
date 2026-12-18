@@ -2,6 +2,8 @@ package com.example.timeapk.ui.home
 
 import com.example.timeapk.data.CATEGORY_ANNIVERSARY
 import com.example.timeapk.data.CATEGORY_BIRTHDAY
+import com.example.timeapk.data.CALENDAR_WEEK_START_MONDAY
+import com.example.timeapk.data.CALENDAR_WEEK_START_SUNDAY
 import com.example.timeapk.data.REPEAT_DAILY
 import com.example.timeapk.data.REPEAT_HALF_YEARLY
 import com.example.timeapk.data.REPEAT_MONTHLY
@@ -14,9 +16,12 @@ import com.example.timeapk.ui.utils.eventDateToLocalDate
 import com.example.timeapk.ui.utils.nextOccurrenceDate
 import com.example.timeapk.ui.utils.safeWithYear
 import com.nlf.calendar.Solar
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 data class CalendarEventOccurrence(
     val eventState: EventUiState,
@@ -261,3 +266,25 @@ private const val CALENDAR_CELL_MAX_MARKERS = 3
 
 internal fun calendarCellBarCategories(occurrences: List<CalendarEventOccurrence>): List<String> =
     occurrences.take(CALENDAR_CELL_MAX_MARKERS).map { it.eventState.event.category }
+
+internal fun resolveCalendarFirstDayOfWeek(mode: Int, locale: Locale): DayOfWeek = when (mode) {
+    CALENDAR_WEEK_START_MONDAY -> DayOfWeek.MONDAY
+    CALENDAR_WEEK_START_SUNDAY -> DayOfWeek.SUNDAY
+    else -> WeekFields.of(locale).firstDayOfWeek
+}
+
+internal fun orderedDaysOfWeek(firstDayOfWeek: DayOfWeek): List<DayOfWeek> =
+    List(7) { offset -> firstDayOfWeek.plus(offset.toLong()) }
+
+internal fun buildMonthCalendarWeeks(
+    month: YearMonth,
+    firstDayOfWeek: DayOfWeek
+): List<List<LocalDate?>> {
+    val firstDay = month.atDay(1).dayOfWeek
+    val leadingEmpty = ((firstDay.value - firstDayOfWeek.value) + 7) % 7
+    return buildList {
+        repeat(leadingEmpty) { add(null) }
+        for (day in 1..month.lengthOfMonth()) add(month.atDay(day))
+        while (size % 7 != 0) add(null)
+    }.chunked(7)
+}

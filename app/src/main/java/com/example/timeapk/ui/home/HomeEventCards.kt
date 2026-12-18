@@ -1,6 +1,13 @@
 package com.example.timeapk.ui.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -38,7 +45,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
@@ -49,26 +55,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.timeapk.R
-import com.example.timeapk.data.CATEGORY_ANNIVERSARY
-import com.example.timeapk.data.CATEGORY_BIRTHDAY
-import com.example.timeapk.data.CATEGORY_OTHER
 import com.example.timeapk.data.REPEAT_DAILY
 import com.example.timeapk.data.REPEAT_HALF_YEARLY
 import com.example.timeapk.data.REPEAT_MONTHLY
 import com.example.timeapk.data.REPEAT_NONE
 import com.example.timeapk.data.REPEAT_WEEKLY
 import com.example.timeapk.data.REPEAT_YEARLY
+import com.example.timeapk.ui.common.LocalAnimatedVisibilityScope
+import com.example.timeapk.ui.common.LocalSharedTransitionScope
 import com.example.timeapk.ui.common.OpticalSingleLineCountdown
 import com.example.timeapk.ui.common.categoryColor
 import com.example.timeapk.ui.common.categoryLabel
 import com.example.timeapk.ui.common.homeCardTitleMaxLines
 import com.example.timeapk.ui.common.rememberEventImage
+import com.example.timeapk.ui.common.rememberSongHaptics
+import com.example.timeapk.ui.sound.SongSoundEffect
+import com.example.timeapk.ui.sound.rememberSongSoundscape
 import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.InkRuleLine
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
-import com.example.timeapk.ui.theme.SongPalette
 import com.example.timeapk.ui.theme.SongPaperSurface
 import com.example.timeapk.ui.theme.SongSeal
 import com.example.timeapk.ui.theme.SongSealStyle
@@ -80,19 +87,27 @@ import com.example.timeapk.ui.utils.formatDaysSmart
 import com.example.timeapk.ui.utils.formatLunarMonthDay
 import com.example.timeapk.ui.utils.getAvailableDisplayModes
 import com.example.timeapk.ui.utils.getUntilLabel
-import java.text.BreakIterator
+import com.example.timeapk.ui.utils.parseEventColorOrFallback
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
+private enum class CountdownUrgency {
+    Today,
+    Imminent,
+    Future,
+    Past
+}
+
 /** Resolved text for the time column of a card or list row. */
 private data class HomeTimeText(
     val content: String,
     val unit: String,
     val label: String,
-    val isToday: Boolean
+    val isToday: Boolean,
+    val urgency: CountdownUrgency = CountdownUrgency.Future
 )
 
 @Composable
@@ -112,7 +127,18 @@ private fun resolveHomeTimeText(
     fun daysUnit(days: Long) = days.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
     fun todayTime(): HomeTimeText {
         val until = getUntilLabel(context, eventState, onOccurrence = true)
-        return HomeTimeText(todayLabel, "", until.takeUnless { it == daysUntilLabel }.orEmpty(), isToday = true)
+        return HomeTimeText(
+            content = todayLabel,
+            unit = "",
+            label = until.takeUnless { it == daysUntilLabel }.orEmpty(),
+            isToday = true,
+            urgency = CountdownUrgency.Today
+        )
+    }
+    fun upcomingUrgency(days: Long): CountdownUrgency = when {
+        eventState.isPast -> CountdownUrgency.Past
+        days <= 7L -> CountdownUrgency.Imminent
+        else -> CountdownUrgency.Future
     }
     return when (mode) {
         DisplayModes.PAST_DAYS -> {
@@ -121,21 +147,24 @@ private fun resolveHomeTimeText(
                 content = formatDaysSmart(days, false, locale),
                 unit = pluralStringResource(R.plurals.days_unit, daysUnit(days)),
                 label = stringResource(R.string.days_past_label),
-                isToday = false
+                isToday = false,
+                urgency = CountdownUrgency.Past
             )
         }
         DisplayModes.PAST_YMD -> HomeTimeText(
             content = formatBetweenAsYMD(targetLocalDate, today, locale),
             unit = "",
             label = stringResource(R.string.days_past_label),
-            isToday = false
+            isToday = false,
+            urgency = CountdownUrgency.Past
         )
         DisplayModes.UNTIL_DAYS -> when {
-            showHours && eventState.hoursRemaining != null -> HomeTimeText(
+            showHours && eventState.hoursRemaining != null && !eventState.isPast -> HomeTimeText(
                 content = String.format(locale, "%d", eventState.hoursRemaining),
                 unit = pluralStringResource(R.plurals.hours_unit, eventState.hoursRemaining.toInt()),
                 label = getUntilLabel(context, eventState),
-                isToday = false
+                isToday = false,
+                urgency = CountdownUrgency.Imminent
             )
             isToday -> todayTime()
             else -> {
@@ -144,7 +173,8 @@ private fun resolveHomeTimeText(
                     content = formatDaysSmart(days, false, locale),
                     unit = pluralStringResource(R.plurals.days_unit, daysUnit(days)),
                     label = getUntilLabel(context, eventState),
-                    isToday = false
+                    isToday = false,
+                    urgency = upcomingUrgency(days)
                 )
             }
         }
@@ -156,7 +186,8 @@ private fun resolveHomeTimeText(
                 content = formatBetweenAsYMD(today, today.plusDays(days), locale),
                 unit = "",
                 label = getUntilLabel(context, eventState),
-                isToday = false
+                isToday = false,
+                urgency = upcomingUrgency(days)
             )
         }
         DisplayModes.MILESTONE -> if (eventState.nextMilestoneDays != null && eventState.nextMilestoneValue != null) {
@@ -165,12 +196,47 @@ private fun resolveHomeTimeText(
                 content = formatDaysSmart(eventState.nextMilestoneDays, false, locale),
                 unit = pluralStringResource(R.plurals.days_unit, daysUnit(eventState.nextMilestoneDays)),
                 label = stringResource(R.string.home_until_milestone, milestoneStr),
-                isToday = false
+                isToday = false,
+                urgency = upcomingUrgency(eventState.nextMilestoneDays)
             )
         } else {
-            HomeTimeText("", "", stringResource(R.string.milestone_none), isToday = false)
+            HomeTimeText("", "", stringResource(R.string.milestone_none), isToday = false, urgency = CountdownUrgency.Past)
         }
-        else -> HomeTimeText("", "", "", isToday = false)
+        else -> HomeTimeText("", "", "", isToday = false, urgency = CountdownUrgency.Past)
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.eventCardSharedBounds(
+    eventId: Int,
+    enabled: Boolean
+): Modifier {
+    if (!enabled || AnimationSpecs.mistDissolveTween().durationMillis == 0) return this
+    val sharedScope = LocalSharedTransitionScope.current ?: return this
+    val animatedScope = LocalAnimatedVisibilityScope.current ?: return this
+    return with(sharedScope) {
+        this@eventCardSharedBounds.sharedBounds(
+            sharedContentState = rememberSharedContentState(key = "event-card-$eventId"),
+            animatedVisibilityScope = animatedScope
+        )
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.eventTitleSharedElement(
+    eventId: Int,
+    enabled: Boolean
+): Modifier {
+    if (!enabled || AnimationSpecs.mistDissolveTween().durationMillis == 0) return this
+    val sharedScope = LocalSharedTransitionScope.current ?: return this
+    val animatedScope = LocalAnimatedVisibilityScope.current ?: return this
+    return with(sharedScope) {
+        this@eventTitleSharedElement.sharedElement(
+            sharedContentState = rememberSharedContentState(key = "event-title-$eventId"),
+            animatedVisibilityScope = animatedScope
+        )
     }
 }
 
@@ -386,7 +452,8 @@ internal fun NearestEventBanner(
     pinned: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    enableSharedTransition: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val paper = colors.surface
@@ -398,6 +465,7 @@ internal fun NearestEventBanner(
     SongPaperSurface(
         modifier = modifier
             .fillMaxWidth()
+            .eventCardSharedBounds(eventState.event.id, enableSharedTransition)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics(mergeDescendants = true) { contentDescription = description },
         backgroundColor = paper,
@@ -429,7 +497,7 @@ internal fun NearestEventBanner(
                 val title: @Composable (Modifier) -> Unit = { titleModifier ->
                     Text(
                         text = eventState.event.title,
-                        modifier = titleModifier,
+                        modifier = titleModifier.eventTitleSharedElement(eventState.event.id, enableSharedTransition),
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.onSurface,
                         maxLines = 2,
@@ -466,7 +534,8 @@ fun EventCard(
     showDetail: Boolean = true,
     isDragging: Boolean = false,
     pinned: Boolean = false,
-    selected: Boolean = false
+    selected: Boolean = false,
+    enableSharedTransition: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val paper = colors.surface
@@ -482,17 +551,10 @@ fun EventCard(
     val time = resolveHomeTimeText(eventState, today, mode, showHours)
     val category = eventState.event.category
     val categoryText = categoryLabel(category)
-    val categoryStamp = when (category) {
-        CATEGORY_BIRTHDAY -> stringResource(R.string.home_category_birthday_stamp)
-        CATEGORY_ANNIVERSARY -> stringResource(R.string.home_category_anniversary_stamp)
-        CATEGORY_OTHER -> stringResource(R.string.home_category_countdown_stamp)
-        else -> {
-            val locale = LocalConfiguration.current.locales[0]
-            remember(categoryText, locale) {
-                val characters = BreakIterator.getCharacterInstance(locale).apply { setText(categoryText) }
-                categoryText.take(characters.next().coerceAtLeast(0))
-            }
-        }
+    val baseCategoryColor = categoryColor(category)
+    val pigmentColor = remember(eventState.event.colorHex, baseCategoryColor, colors.onSurface, paper) {
+        val rawColor = parseEventColorOrFallback(eventState.event.colorHex, baseCategoryColor)
+        HomeEventColorPolicy.categoryMarker(rawColor, colors.onSurface, paper)
     }
     val date = if (mode == DisplayModes.PAST_DAYS || mode == DisplayModes.PAST_YMD) {
         eventDateToLocalDate(eventState.event.date)
@@ -506,6 +568,7 @@ fun EventCard(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 110.dp)
+            .eventCardSharedBounds(eventState.event.id, enableSharedTransition)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -534,29 +597,37 @@ fun EventCard(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
             val stacked = maxWidth < 248.dp || LocalDensity.current.fontScale >= 1.8f
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SongSeal(
-                        text = categoryStamp,
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = categoryText },
-                        paperColor = paper,
-                        textStyle = MaterialTheme.typography.labelSmall,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                    if (pinned) {
-                        Spacer(Modifier.weight(1f))
-                        PinnedMark()
-                    }
-                }
                 val details: @Composable (Modifier) -> Unit = { detailsModifier ->
-                    Row(detailsModifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        detailsModifier,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(16.dp)
+                                .background(pigmentColor, RoundedCornerShape(1.5.dp))
+                                .semantics { contentDescription = categoryText }
+                        )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = eventState.event.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.onSurface,
-                                maxLines = if (stacked) maxOf(2, titleMaxLines) else titleMaxLines,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (pinned) PinnedMark()
+                                Text(
+                                    text = eventState.event.title,
+                                    modifier = Modifier.eventTitleSharedElement(
+                                        eventState.event.id,
+                                        enableSharedTransition
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.onSurface,
+                                    maxLines = if (stacked) maxOf(2, titleMaxLines) else titleMaxLines,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 dateLine, style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -629,7 +700,15 @@ private fun eventAuxiliaryText(eventState: EventUiState, categoryText: String): 
 private fun Modifier.timeToggle(onToggle: (() -> Unit)?): Modifier {
     if (onToggle == null) return this
     val label = stringResource(R.string.cd_toggle_date_delta_display)
-    return clickable(role = Role.Button, onClick = onToggle).semantics { contentDescription = label }
+    val haptics = rememberSongHaptics()
+    val soundscape = rememberSongSoundscape()
+    return clip(RoundedCornerShape(SongDesignTokens.RadiusSm.dp))
+        .clickable(role = Role.Button, onClick = {
+            haptics.tick()
+            soundscape.play(SongSoundEffect.Action)
+            onToggle()
+        })
+        .semantics { contentDescription = label }
 }
 
 @Composable
@@ -642,58 +721,88 @@ private fun CardCountdown(
     onToggle: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
+    AnimatedContent(
+        targetState = time,
+        transitionSpec = {
+            (fadeIn(animationSpec = AnimationSpecs.smallTween()) +
+                slideInVertically(animationSpec = AnimationSpecs.mediumTweenIntOffset()) { it / 5 })
+                .togetherWith(
+                    fadeOut(animationSpec = AnimationSpecs.microTween()) +
+                        slideOutVertically(animationSpec = AnimationSpecs.mediumTweenIntOffset()) { -it / 5 }
+                )
+        },
         modifier = modifier.heightIn(min = 48.dp).timeToggle(onToggle),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.Center
-    ) {
-        if (time.label.isNotBlank()) {
-            Text(
-                text = time.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End
-            )
-        }
-        if (time.isToday) {
-            SongSeal(
-                text = time.content,
-                style = if (featured) SongSealStyle.Intaglio else SongSealStyle.Relief,
-                stampAnimation = true,
-                paperColor = paper,
-                textStyle = when {
-                    compact -> MaterialTheme.typography.titleSmall
-                    featured -> MaterialTheme.typography.headlineMedium
-                    else -> MaterialTheme.typography.titleLarge
-                }
-            )
-        } else {
-            val displayStyle = MaterialTheme.typography.displayLarge
-            val maxFontSizeSp = when {
-                compact -> MaterialTheme.typography.titleMedium.fontSize.value
-                time.unit.isEmpty() && time.content.length > 6 -> MaterialTheme.typography.titleLarge.fontSize.value
-                featured -> displayStyle.fontSize.value * 1.12f
-                else -> displayStyle.fontSize.value
+        label = "cardCountdown"
+    ) { animatedTime ->
+        Column(
+            modifier = Modifier.padding(horizontal = if (onToggle != null) 4.dp else 0.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (animatedTime.label.isNotBlank()) {
+                Text(
+                    text = animatedTime.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End
+                )
             }
-            val baseCountdownStyle = if (compact) {
-                MaterialTheme.typography.displaySmall.copy(letterSpacing = 0.sp)
+            if (animatedTime.isToday) {
+                SongSeal(
+                    text = animatedTime.content,
+                    style = if (featured) SongSealStyle.Intaglio else SongSealStyle.Relief,
+                    stampAnimation = true,
+                    paperColor = paper,
+                    textStyle = when {
+                        compact -> MaterialTheme.typography.titleSmall
+                        featured -> MaterialTheme.typography.headlineMedium
+                        else -> MaterialTheme.typography.titleLarge
+                    }
+                )
             } else {
-                displayStyle.copy(letterSpacing = 0.sp)
+                val displayStyle = MaterialTheme.typography.displayLarge
+                val maxFontSizeSp = when {
+                    compact -> MaterialTheme.typography.titleMedium.fontSize.value
+                    animatedTime.unit.isEmpty() && animatedTime.content.length > 6 ->
+                        MaterialTheme.typography.titleLarge.fontSize.value
+                    featured -> displayStyle.fontSize.value * 1.12f
+                    else -> displayStyle.fontSize.value
+                }
+                val baseCountdownStyle = if (compact) {
+                    MaterialTheme.typography.displaySmall.copy(letterSpacing = 0.sp)
+                } else {
+                    displayStyle.copy(letterSpacing = 0.sp)
+                }
+                val urgencyColor = when (animatedTime.urgency) {
+                    CountdownUrgency.Today -> colors.primary
+                    CountdownUrgency.Imminent -> colors.primary
+                    CountdownUrgency.Future -> colors.onSurface
+                    CountdownUrgency.Past -> colors.onSurfaceVariant
+                }
+                OpticalSingleLineCountdown(
+                    content = animatedTime.content,
+                    unit = animatedTime.unit,
+                    baseStyle = baseCountdownStyle,
+                    unitStyle = MaterialTheme.typography.labelMedium,
+                    maxFontSizeSp = maxFontSizeSp,
+                    minFontSizeSp = 12f,
+                    color = urgencyColor,
+                    textAlign = TextAlign.End,
+                    horizontalArrangement = Arrangement.End
+                )
+                if (onToggle != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .width(14.dp)
+                            .height(1.dp)
+                            .background(colors.outline.copy(alpha = 0.22f))
+                    )
+                }
             }
-            OpticalSingleLineCountdown(
-                content = time.content,
-                unit = time.unit,
-                baseStyle = baseCountdownStyle,
-                unitStyle = MaterialTheme.typography.labelMedium,
-                maxFontSizeSp = maxFontSizeSp,
-                minFontSizeSp = 12f,
-                color = colors.onSurface,
-                textAlign = TextAlign.End,
-                horizontalArrangement = Arrangement.End
-            )
         }
     }
 }
@@ -741,14 +850,27 @@ internal fun CalendarOccurrenceRow(
     val locale = LocalConfiguration.current.locales[0]
     val delta = ChronoUnit.DAYS.between(today, occurrence.date)
     val days = abs(delta)
-    val time = if (delta == 0L) {
-        HomeTimeText(stringResource(R.string.home_today_seal), "", "", isToday = true)
-    } else {
-        HomeTimeText(
+    val time = when {
+        delta == 0L -> HomeTimeText(
+            content = stringResource(R.string.home_today_seal),
+            unit = "",
+            label = "",
+            isToday = true,
+            urgency = CountdownUrgency.Today
+        )
+        delta > 0L -> HomeTimeText(
             content = formatDaysSmart(days, false, locale),
             unit = pluralStringResource(R.plurals.days_unit, days.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
-            label = stringResource(if (delta > 0L) R.string.days_until_label else R.string.days_past_label),
-            isToday = false
+            label = stringResource(R.string.days_until_label),
+            isToday = false,
+            urgency = if (delta <= 7L) CountdownUrgency.Imminent else CountdownUrgency.Future
+        )
+        else -> HomeTimeText(
+            content = formatDaysSmart(days, false, locale),
+            unit = pluralStringResource(R.plurals.days_unit, days.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+            label = stringResource(R.string.days_past_label),
+            isToday = false,
+            urgency = CountdownUrgency.Past
         )
     }
     EventLedgerRow(occurrence.eventState, occurrence.date, time, onClick, onLongClick)
@@ -789,9 +911,10 @@ private fun EventLedgerRow(
         else -> Color.Transparent
     }
     val paper = HomeEventColorPolicy.compositeOver(rowBackground, colors.background)
-    val categoryColor = categoryColor(category)
-    val marker = remember(categoryColor, colors.onBackground, paper) {
-        HomeEventColorPolicy.categoryMarker(categoryColor, colors.onBackground, paper)
+    val baseCategoryColor = categoryColor(category)
+    val eventColor = parseEventColorOrFallback(eventState.event.colorHex, baseCategoryColor)
+    val marker = remember(eventColor, colors.onBackground, paper) {
+        HomeEventColorPolicy.categoryMarker(eventColor, colors.onBackground, paper)
     }
     val timeLabel = stringResource(R.string.cd_toggle_date_delta_display)
     Column(

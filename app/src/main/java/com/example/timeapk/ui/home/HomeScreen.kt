@@ -1,87 +1,58 @@
 package com.example.timeapk.ui.home
 
 import android.os.Build
-import android.view.View
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.BackHandler
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.canArchiveOn
+import com.example.timeapk.ui.common.WindowWidthClass
 import com.example.timeapk.ui.common.categoryLabel
-import com.example.timeapk.ui.common.categoryOptions
+import com.example.timeapk.ui.common.rememberSongHaptics
+import com.example.timeapk.ui.common.windowWidthClassFor
 import com.example.timeapk.ui.components.SongConfirmDialog
-import com.example.timeapk.ui.settings.visibleAutomaticUpdate
 import com.example.timeapk.ui.settings.UpdateDownloadProgressSection
+import com.example.timeapk.ui.settings.visibleAutomaticUpdate
 import com.example.timeapk.ui.sound.SongSoundEffect
 import com.example.timeapk.ui.sound.rememberSongSoundscape
 import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.SongDesignTokens
-import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
-import com.example.timeapk.ui.theme.SongModeTabRow
 import com.example.timeapk.ui.theme.SongPaperSurface
-import com.example.timeapk.ui.theme.SongSealLabel
 import com.example.timeapk.ui.utils.getAvailableDisplayModes
 import com.example.timeapk.ui.utils.getDisplayDateFormatter
 import kotlinx.coroutines.launch
@@ -91,6 +62,7 @@ import org.burnoutcrew.reorderable.rememberReorderableLazyListState
 import org.burnoutcrew.reorderable.reorderable
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 
 private const val NEAREST_BANNER_KEY = "home-nearest-banner"
 
@@ -105,6 +77,7 @@ fun HomeScreen(
     navigateToItemEntryOnDate: (Long) -> Unit = { navigateToItemEntry() },
     onDeleteEvent: suspend (EventUiState) -> Boolean = { false },
     selectedEventId: Int? = null,
+    twoPane: Boolean = false,
     viewModel: HomeViewModel = viewModel(factory = com.example.timeapk.ui.AppViewModelProvider.Factory),
     transientCalendarToken: Int = 0
 ) {
@@ -119,6 +92,8 @@ fun HomeScreen(
     val updateDownload by app.updateDownloadState.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val haptics = rememberSongHaptics()
+    val enableSharedTransition = !twoPane
     val categoryFilter by viewModel.categoryFilter.collectAsStateWithLifecycle()
     val sortType by viewModel.sortType.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -355,10 +330,20 @@ fun HomeScreen(
                         expanded = showOverflowMenu,
                         onExpandedChange = { showOverflowMenu = it }
                     )
+                    val settingsLabel = stringResource(R.string.settings_title)
+                    val settingsDescription = if (automaticUpdate != null) {
+                        stringResource(
+                            R.string.home_settings_update_cd,
+                            settingsLabel,
+                            stringResource(R.string.update_banner_title, automaticUpdate.versionName.orEmpty())
+                        )
+                    } else {
+                        settingsLabel
+                    }
                     Box {
                         InlineActionIconButton(
                             icon = SongLineIconKind.Settings,
-                            contentDescription = stringResource(R.string.settings_title),
+                            contentDescription = settingsDescription,
                             active = false,
                             onClick = {
                                 soundscape.play(SongSoundEffect.Action)
@@ -367,11 +352,9 @@ fun HomeScreen(
                             }
                         )
                         if (automaticUpdate != null) {
-                            val updateLabel = stringResource(R.string.update_banner_title, automaticUpdate.versionName.orEmpty())
                             Box(
                                 Modifier.align(Alignment.TopEnd).offset(x = (-9).dp, y = 9.dp)
                                     .size(6.dp).background(MaterialTheme.colorScheme.error, CircleShape)
-                                    .semantics { contentDescription = updateLabel }
                             )
                         }
                     }
@@ -385,7 +368,7 @@ fun HomeScreen(
                 )
             )
         },
-        floatingActionButtonPosition = if (homeDisplayMode == 2) FabPosition.End else FabPosition.Center,
+        floatingActionButtonPosition = FabPosition.End,
         floatingActionButton = {
             if (!showArchive && emptyStateKind != HomeEmptyStateKind.FirstEvent) {
                 val isEmpty = isHomeContentEmpty
@@ -456,6 +439,9 @@ fun HomeScreen(
                 HomeDisplayModeSegmentedControl(
                     selectedMode = homeDisplayMode,
                     onModeSelected = { mode ->
+                        if (mode != homeDisplayMode) {
+                            haptics.tick()
+                        }
                         transientCalendarOverride = false
                         if (mode == 2) {
                             com.example.timeapk.AppShortcutManager.reportUsed(
@@ -518,28 +504,45 @@ fun HomeScreen(
                 }
 
             // Event list / month view
-            if (homeDisplayMode == 2) {
-                if (calendarEvents.isEmpty() && emptyStateKind == HomeEmptyStateKind.FirstEvent) {
-                    EmptyState(
-                        kind = emptyStateKind,
-                        onFirstEventClick = navigateToItemEntry,
-                        onClearConstraints = clearEmptyStateConstraints,
-                        modifier = Modifier.fillMaxSize()
-                    )
+            AnimatedContent(
+                targetState = homeDisplayMode,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (fadeIn(animationSpec = AnimationSpecs.smallTween()) +
+                        slideInHorizontally(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { width ->
+                            if (forward) width / 16 else -width / 16
+                        })
+                        .togetherWith(
+                            fadeOut(animationSpec = AnimationSpecs.microTween()) +
+                                slideOutHorizontally(animationSpec = AnimationSpecs.handscrollTweenIntOffset()) { width ->
+                                    if (forward) -width / 16 else width / 16
+                                }
+                        )
+                },
+                modifier = Modifier.weight(1f),
+                label = "homeDisplayMode"
+            ) { displayMode ->
+                if (displayMode == 2) {
+                    if (calendarEvents.isEmpty() && emptyStateKind == HomeEmptyStateKind.FirstEvent) {
+                        EmptyState(
+                            kind = emptyStateKind,
+                            onFirstEventClick = navigateToItemEntry,
+                            onClearConstraints = clearEmptyStateConstraints,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        MonthCalendarView(
+                            events = calendarEvents,
+                            selectedDate = today,
+                            pickedDate = calendarPickedDate,
+                            onPickedDateChange = { calendarPickedEpochDay = it.toEpochDay() },
+                            onEventClick = { navigateToDetail(it) },
+                            onEventLongClick = { menuEventId = it },
+                            modifier = Modifier.fillMaxSize(),
+                            eventMenu = eventMenu
+                        )
+                    }
                 } else {
-                    MonthCalendarView(
-                        events = calendarEvents,
-                        selectedDate = today,
-                        pickedDate = calendarPickedDate,
-                        onPickedDateChange = { calendarPickedEpochDay = it.toEpochDay() },
-                        onEventClick = { navigateToDetail(it) },
-                        onEventLongClick = { menuEventId = it },
-                        modifier = Modifier.fillMaxSize(),
-                        eventMenu = eventMenu
-                    )
-                }
-            } else {
-                key(homeDisplayMode) {
                     val dragEnabled = canStartHomeReorder(sortType, pendingLocalReorder) &&
                         reorderableCount > 1
                     val latestDragEnabled by rememberUpdatedState(dragEnabled)
@@ -552,6 +555,7 @@ fun HomeScreen(
                     val latestViewModel by rememberUpdatedState(viewModel)
                     var visibleIdsAtDragStart by remember { mutableStateOf<List<Int>?>(null) }
                     val finishReorder: () -> Unit = {
+                        val wasDragging = dragInProgress
                         val visibleIds = visibleIdsAtDragStart
                         visibleIdsAtDragStart = null
                         val reorderedVisibleIds = orderedList.map { it.event.id }
@@ -564,6 +568,9 @@ fun HomeScreen(
                             pendingLocalReorder = persistenceRequest.snapshot
                         }
                         dragInProgress = false
+                        if (wasDragging) {
+                            haptics.dragDrop()
+                        }
                         if (persistenceRequest != null) {
                             latestViewModel.updateCustomEventOrder(
                                 visibleIds = persistenceRequest.visibleIds,
@@ -613,6 +620,7 @@ fun HomeScreen(
                                     homeReorderAllowed(orderedList[fromIdx].event.id, orderedList[toIdx].event.id, latestPinnedEventIds)) {
                                     val item = orderedList.removeAt(fromIdx)
                                     orderedList.add(toIdx, item)
+                                    haptics.dragStep()
                                 }
                             }
                         },
@@ -637,7 +645,18 @@ fun HomeScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val widthClass = windowWidthClassFor(maxWidth)
+                                val useTwoColumnCards =
+                                    widthClass == WindowWidthClass.Medium && displayMode == 0 && !dragEnabled
+                                val constrainSingleColumnWidth =
+                                    widthClass != WindowWidthClass.Compact && !useTwoColumnCards
+                                val singleColumnWidthModifier = if (constrainSingleColumnWidth) {
+                                    Modifier.widthIn(max = 680.dp).fillMaxWidth()
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                }
+
                                 LazyColumn(
                                     state = reorderState.listState,
                                     // Once long press starts reordering, its pointer must not be
@@ -652,144 +671,179 @@ fun HomeScreen(
                                         top = 12.dp,
                                         bottom = SongDesignTokens.FabClearance.dp
                                     ),
-                                    verticalArrangement = Arrangement.spacedBy(if (homeDisplayMode == 0) 12.dp else 0.dp)
+                                    verticalArrangement = Arrangement.spacedBy(if (displayMode == 0) 12.dp else 0.dp)
                                 ) {
                                     // Wait for the ordered snapshot to drop the banner event before showing it.
                                     nearestEvent?.takeUnless { orderedList.any { it.event.id == nearestEventId } }?.let { nearest ->
                                         item(key = NEAREST_BANNER_KEY) {
-                                            Box {
-                                            NearestEventBanner(
-                                                eventState = nearest,
-                                                today = today,
-                                                dateFormatter = dateFormatter,
-                                                showHours = showHours,
-                                                pinned = nearest.event.id in pinnedEventIds,
-                                                onClick = { navigateToDetail(nearest.event.id) },
-                                                onLongClick = { menuEventId = nearest.event.id }
-                                            )
-                                            eventMenu(nearest)
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(modifier = singleColumnWidthModifier) {
+                                                    NearestEventBanner(
+                                                        eventState = nearest,
+                                                        today = today,
+                                                        dateFormatter = dateFormatter,
+                                                        showHours = showHours,
+                                                        pinned = nearest.event.id in pinnedEventIds,
+                                                        onClick = { navigateToDetail(nearest.event.id) },
+                                                        onLongClick = { menuEventId = nearest.event.id },
+                                                        enableSharedTransition = enableSharedTransition
+                                                    )
+                                                    eventMenu(nearest)
+                                                }
                                             }
                                         }
                                     }
-                                    items(orderedList, key = { it.event.id }) { eventState ->
-                                        ReorderableItem(reorderState, key = eventState.event.id) { isDragging ->
-                                            val eventId = eventState.event.id
-                                            val itemDragging = isDragging
-                                            val isPinned = eventId in pinnedEventIds
-                                            val rowDragEnabled = dragEnabled && !isPinned
-                                            val openActionsLabel = stringResource(R.string.home_event_actions)
-                                            val moveUpLabel = stringResource(R.string.home_move_up)
-                                            val moveDownLabel = stringResource(R.string.home_move_down)
-                                            val reorderingLabel = stringResource(R.string.home_reordering)
-                                            fun moveAccessible(direction: Int): Boolean {
-                                                if (!latestDragEnabled || dragInProgress || pendingLocalReorder != null) return false
-                                                val fromIndex = orderedList.indexOfFirst { it.event.id == eventId }
-                                                val toIndex = fromIndex + direction
-                                                if (fromIndex !in orderedList.indices || toIndex !in orderedList.indices) return false
-                                                if (!homeReorderAllowed(eventId, orderedList[toIndex].event.id, latestPinnedEventIds)) return false
-                                                visibleIdsAtDragStart = latestDisplayedIds
-                                                val item = orderedList.removeAt(fromIndex)
-                                                orderedList.add(toIndex, item)
-                                                finishReorder()
-                                                return true
-                                            }
-                                            val reorderAccessibility = if (rowDragEnabled) Modifier.semantics {
-                                                onLongClick(label = openActionsLabel) {
-                                                    menuEventId = eventId
-                                                    true
-                                                }
-                                                if (itemDragging) stateDescription = reorderingLabel
-                                                customActions = buildList {
-                                                    val index = orderedList.indexOfFirst { it.event.id == eventId }
-                                                    if (index > 0 && homeReorderAllowed(eventId, orderedList[index - 1].event.id, pinnedEventIds)) {
-                                                        add(CustomAccessibilityAction(moveUpLabel) { moveAccessible(-1) })
-                                                    }
-                                                    if (index in 0 until orderedList.lastIndex &&
-                                                        homeReorderAllowed(eventId, orderedList[index + 1].event.id, pinnedEventIds)) {
-                                                        add(CustomAccessibilityAction(moveDownLabel) { moveAccessible(1) })
-                                                    }
-                                                }
-                                            } else Modifier
-                                            val haptic = LocalHapticFeedback.current
-                                            LaunchedEffect(itemDragging) {
-                                                if (itemDragging) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                }
-                                            }
-                                            val openMenu: (() -> Unit)? = if (rowDragEnabled) {
-                                                null
-                                            } else {
-                                                {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuEventId = eventId
-                                                }
-                                            }
-                                            Box(
+                                    if (useTwoColumnCards) {
+                                        items(
+                                            items = orderedList.chunked(2),
+                                            key = { row -> row.first().event.id }
+                                        ) { rowEvents ->
+                                            Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .then(
                                                         if (listInitialized) Modifier.animateItem(placementSpec = AnimationSpecs.springItemPlacement)
                                                         else Modifier
-                                                    )
-                                                    .then(
-                                                        if (rowDragEnabled) {
-                                                            Modifier.detectReorderAfterLongPress(reorderState) {
-                                                                menuEventId = eventId
-                                                            }
-                                                        } else {
-                                                            Modifier
-                                                        }
-                                                    )
+                                                    ),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.Top
                                             ) {
-                                                val showDetail = homeDensityMode == 1
-                                                val persistedMode = perEventDateDeltaModes[eventState.event.id] ?: dateDeltaDisplayMode
-                                                var itemDisplayMode by remember(eventState.event.id, persistedMode) {
-                                                    mutableIntStateOf(persistedMode)
+                                                rowEvents.forEach { eventState ->
+                                                    val eventId = eventState.event.id
+                                                    val isPinned = eventId in pinnedEventIds
+                                                    Box(modifier = Modifier.weight(1f)) {
+                                                        HomeEventItemContent(
+                                                            eventState = eventState,
+                                                            displayMode = displayMode,
+                                                            today = today,
+                                                            dateFormatter = dateFormatter,
+                                                            showHours = showHours,
+                                                            showMilestone = showMilestone,
+                                                            showDetail = homeDensityMode == 1,
+                                                            dateDeltaDisplayMode = dateDeltaDisplayMode,
+                                                            perEventDateDeltaModes = perEventDateDeltaModes,
+                                                            isDragging = false,
+                                                            pinned = isPinned,
+                                                            selected = eventId == selectedEventId,
+                                                            enableSharedTransition = enableSharedTransition,
+                                                            onSaveEventDisplayMode = { id, nextMode ->
+                                                                app.saveEventDisplayMode(id, nextMode, markHomeHintSeen = true)
+                                                            },
+                                                            onClick = { navigateToDetail(eventId) },
+                                                            onLongClick = {
+                                                                haptics.dragStart()
+                                                                menuEventId = eventId
+                                                            },
+                                                            eventMenu = eventMenu
+                                                        )
+                                                    }
                                                 }
-                                                val toggleDisplayMode: () -> Unit = {
-                                                    val availableModes = getAvailableDisplayModes(eventState, showMilestone = showMilestone, today = today)
-                                                    val currentModeIndex = availableModes.indexOf(itemDisplayMode)
-                                                    val nextModeIndex = (if (currentModeIndex != -1) currentModeIndex + 1 else 1) % availableModes.size
-                                                    val nextMode = availableModes[nextModeIndex]
-                                                    itemDisplayMode = nextMode
-                                                    (context.applicationContext as TimeApplication).saveEventDisplayMode(
-                                                        eventState.event.id, nextMode, markHomeHintSeen = true
-                                                    )
+                                                if (rowEvents.size == 1) {
+                                                    Spacer(modifier = Modifier.weight(1f))
                                                 }
-                                                if (homeDisplayMode == 0) {
-                                                    EventCard(
-                                                        eventState = eventState,
-                                                        today = today,
-                                                        dateFormatter = dateFormatter,
-                                                        dateDeltaDisplayMode = itemDisplayMode,
-                                                        onToggleDateDeltaDisplayMode = toggleDisplayMode,
-                                                        onClick = { navigateToDetail(eventState.event.id) },
-                                                        onLongClick = openMenu,
-                                                        showHours = showHours,
-                                                        showMilestone = showMilestone,
-                                                        showDetail = showDetail,
-                                                        isDragging = itemDragging,
-                                                        pinned = isPinned,
-                                                        selected = eventId == selectedEventId,
-                                                        modifier = reorderAccessibility
-                                                    )
+                                            }
+                                        }
+                                    } else {
+                                        items(orderedList, key = { it.event.id }) { eventState ->
+                                            ReorderableItem(reorderState, key = eventState.event.id) { isDragging ->
+                                                val eventId = eventState.event.id
+                                                val itemDragging = isDragging
+                                                val isPinned = eventId in pinnedEventIds
+                                                val rowDragEnabled = dragEnabled && !isPinned
+                                                val openActionsLabel = stringResource(R.string.home_event_actions)
+                                                val moveUpLabel = stringResource(R.string.home_move_up)
+                                                val moveDownLabel = stringResource(R.string.home_move_down)
+                                                val reorderingLabel = stringResource(R.string.home_reordering)
+                                                fun moveAccessible(direction: Int): Boolean {
+                                                    if (!latestDragEnabled || dragInProgress || pendingLocalReorder != null) return false
+                                                    val fromIndex = orderedList.indexOfFirst { it.event.id == eventId }
+                                                    val toIndex = fromIndex + direction
+                                                    if (fromIndex !in orderedList.indices || toIndex !in orderedList.indices) return false
+                                                    if (!homeReorderAllowed(eventId, orderedList[toIndex].event.id, latestPinnedEventIds)) return false
+                                                    visibleIdsAtDragStart = latestDisplayedIds
+                                                    val item = orderedList.removeAt(fromIndex)
+                                                    orderedList.add(toIndex, item)
+                                                    finishReorder()
+                                                    return true
+                                                }
+                                                val reorderAccessibility = if (rowDragEnabled) Modifier.semantics {
+                                                    onLongClick(label = openActionsLabel) {
+                                                        menuEventId = eventId
+                                                        true
+                                                    }
+                                                    if (itemDragging) stateDescription = reorderingLabel
+                                                    customActions = buildList {
+                                                        val index = orderedList.indexOfFirst { it.event.id == eventId }
+                                                        if (index > 0 && homeReorderAllowed(eventId, orderedList[index - 1].event.id, pinnedEventIds)) {
+                                                            add(CustomAccessibilityAction(moveUpLabel) { moveAccessible(-1) })
+                                                        }
+                                                        if (index in 0 until orderedList.lastIndex &&
+                                                            homeReorderAllowed(eventId, orderedList[index + 1].event.id, pinnedEventIds)) {
+                                                            add(CustomAccessibilityAction(moveDownLabel) { moveAccessible(1) })
+                                                        }
+                                                    }
+                                                } else Modifier
+                                                LaunchedEffect(itemDragging) {
+                                                    if (itemDragging) {
+                                                        haptics.dragStart()
+                                                    }
+                                                }
+                                                val openMenu: (() -> Unit)? = if (rowDragEnabled) {
+                                                    null
                                                 } else {
-                                                    EventListItem(
-                                                        eventState = eventState,
-                                                        today = today,
-                                                        dateDeltaDisplayMode = itemDisplayMode,
-                                                        onToggleDateDeltaDisplayMode = toggleDisplayMode,
-                                                        onClick = { navigateToDetail(eventState.event.id) },
-                                                        onLongClick = openMenu,
-                                                        showHours = showHours,
-                                                        showMilestone = showMilestone,
-                                                        isDragging = itemDragging,
-                                                        pinned = isPinned,
-                                                        selected = eventId == selectedEventId,
-                                                        modifier = reorderAccessibility
-                                                    )
+                                                    {
+                                                        haptics.dragStart()
+                                                        menuEventId = eventId
+                                                    }
                                                 }
-                                                eventMenu(eventState)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .then(
+                                                            if (listInitialized) Modifier.animateItem(placementSpec = AnimationSpecs.springItemPlacement)
+                                                            else Modifier
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Box(
+                                                        modifier = singleColumnWidthModifier
+                                                            .then(
+                                                                if (rowDragEnabled) {
+                                                                    Modifier.detectReorderAfterLongPress(reorderState) {
+                                                                        menuEventId = eventId
+                                                                    }
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            )
+                                                    ) {
+                                                        HomeEventItemContent(
+                                                            eventState = eventState,
+                                                            displayMode = displayMode,
+                                                            today = today,
+                                                            dateFormatter = dateFormatter,
+                                                            showHours = showHours,
+                                                            showMilestone = showMilestone,
+                                                            showDetail = homeDensityMode == 1,
+                                                            dateDeltaDisplayMode = dateDeltaDisplayMode,
+                                                            perEventDateDeltaModes = perEventDateDeltaModes,
+                                                            isDragging = itemDragging,
+                                                            pinned = isPinned,
+                                                            selected = eventId == selectedEventId,
+                                                            enableSharedTransition = enableSharedTransition,
+                                                            onSaveEventDisplayMode = { id, nextMode ->
+                                                                app.saveEventDisplayMode(id, nextMode, markHomeHintSeen = true)
+                                                            },
+                                                            onClick = { navigateToDetail(eventId) },
+                                                            onLongClick = openMenu,
+                                                            eventMenu = eventMenu,
+                                                            itemModifier = reorderAccessibility
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -837,6 +891,78 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeEventItemContent(
+    eventState: EventUiState,
+    displayMode: Int,
+    today: LocalDate,
+    dateFormatter: DateTimeFormatter,
+    showHours: Boolean,
+    showMilestone: Boolean,
+    showDetail: Boolean,
+    dateDeltaDisplayMode: Int,
+    perEventDateDeltaModes: Map<Int, Int>,
+    isDragging: Boolean,
+    pinned: Boolean,
+    selected: Boolean,
+    enableSharedTransition: Boolean,
+    onSaveEventDisplayMode: (Int, Int) -> Unit,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    eventMenu: @Composable (EventUiState) -> Unit,
+    itemModifier: Modifier = Modifier
+) {
+    val persistedMode = perEventDateDeltaModes[eventState.event.id] ?: dateDeltaDisplayMode
+    var itemDisplayMode by remember(eventState.event.id, persistedMode) {
+        mutableIntStateOf(persistedMode)
+    }
+    val toggleDisplayMode: () -> Unit = {
+        val availableModes = getAvailableDisplayModes(eventState, showMilestone = showMilestone, today = today)
+        val currentModeIndex = availableModes.indexOf(itemDisplayMode)
+        val nextModeIndex = (if (currentModeIndex != -1) currentModeIndex + 1 else 1) % availableModes.size
+        val nextMode = availableModes[nextModeIndex]
+        itemDisplayMode = nextMode
+        onSaveEventDisplayMode(eventState.event.id, nextMode)
+    }
+    Box {
+        if (displayMode == 0) {
+            EventCard(
+                eventState = eventState,
+                today = today,
+                dateFormatter = dateFormatter,
+                dateDeltaDisplayMode = itemDisplayMode,
+                onToggleDateDeltaDisplayMode = toggleDisplayMode,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                showHours = showHours,
+                showMilestone = showMilestone,
+                showDetail = showDetail,
+                isDragging = isDragging,
+                pinned = pinned,
+                selected = selected,
+                enableSharedTransition = enableSharedTransition,
+                modifier = itemModifier
+            )
+        } else {
+            EventListItem(
+                eventState = eventState,
+                today = today,
+                dateDeltaDisplayMode = itemDisplayMode,
+                onToggleDateDeltaDisplayMode = toggleDisplayMode,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                showHours = showHours,
+                showMilestone = showMilestone,
+                isDragging = isDragging,
+                pinned = pinned,
+                selected = selected,
+                modifier = itemModifier
+            )
+        }
+        eventMenu(eventState)
     }
 }
 

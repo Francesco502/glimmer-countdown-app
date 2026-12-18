@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -64,7 +66,9 @@ class HomeMonthCompactHeightTest {
             composeRule, "home-six-week-grid-short-window",
             "Synthetic March 2026 six-week month; component viewport 360 x 240dp; initial grid position"
         )
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(event.event.title))
+        composeRule.onNode(
+            hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        ).performScrollToNode(hasText(event.event.title))
         composeRule.onNodeWithText(event.event.title).assertIsDisplayed()
         val today = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.home_today_seal)
         composeRule.onNodeWithContentDescription("${event.event.title}, $today", substring = true).assertIsDisplayed()
