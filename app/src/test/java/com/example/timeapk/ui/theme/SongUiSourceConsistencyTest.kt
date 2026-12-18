@@ -352,11 +352,12 @@ class SongUiSourceConsistencyTest {
 
         assertTrue(soundSource.contains("object SongSoundscape"))
         assertTrue(soundSource.contains("enum class SongSoundEffect"))
-        assertTrue(soundSource.contains("AudioTrack"))
+        assertTrue(soundSource.contains("SoundPool"))
         assertTrue(soundSource.contains("USAGE_ASSISTANCE_SONIFICATION"))
-        assertTrue(soundSource.contains("volume = 0.12f"))
-        assertTrue(soundSource.contains("Action(durationMs"))
-        assertTrue(soundSource.contains("Commit(durationMs"))
+        assertTrue(soundSource.contains("Action("))
+        assertTrue(soundSource.contains("PageTurn("))
+        assertTrue(soundSource.contains("Commit("))
+        assertTrue(soundSource.contains("SealStamp("))
 
         assertTrue(prefsSource.contains("SONG_SOUND_ENABLED"))
         assertTrue(prefsSource.contains("songSoundEnabledFlow"))

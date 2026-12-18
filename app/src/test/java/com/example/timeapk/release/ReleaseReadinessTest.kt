@@ -39,20 +39,20 @@ class ReleaseReadinessTest {
     }
 
     @Test
-    fun versionConfigTargets439() {
+    fun versionConfigTargets500() {
         val properties = Properties().apply {
             rootGradlePropertiesFile().inputStream().use(::load)
         }
 
-        assertEquals("39", properties.getProperty("VERSION_CODE"))
-        assertEquals("4.3.9", properties.getProperty("VERSION_NAME"))
+        assertEquals("40", properties.getProperty("VERSION_CODE"))
+        assertEquals("5.0.0", properties.getProperty("VERSION_NAME"))
 
         val buildFile = appBuildGradleFile().readText(Charsets.UTF_8)
-        assertTrue(buildFile.contains("versionCode = versionCodeOverride ?: 39"))
-        assertTrue(buildFile.contains("versionName = versionNameOverride ?: \"4.3.9\""))
-        assertTrue(buildFile.contains("val versionNameForApk = versionNameOverride ?: \"4.3.9\""))
+        assertTrue(buildFile.contains("versionCode = versionCodeOverride ?: 40"))
+        assertTrue(buildFile.contains("versionName = versionNameOverride ?: \"5.0.0\""))
+        assertTrue(buildFile.contains("val versionNameForApk = versionNameOverride ?: \"5.0.0\""))
         assertTrue(buildFile.contains("applicationIdSuffix = \".play\""))
-        assertFalse("Play must keep the shared 4.3.9 versionName", buildFile.contains("versionNameSuffix"))
+        assertFalse("Play must keep the shared 5.0.0 versionName", buildFile.contains("versionNameSuffix"))
     }
 
     @Test
@@ -487,10 +487,10 @@ class ReleaseReadinessTest {
             mainSource("widget/WidgetConfigActivity.kt")
         ).forEach { sourceFile ->
             val source = sourceFile.readText(Charsets.UTF_8)
-            assertTrue(sourceFile.path, source.contains("FONT_PRESET_NOTO_SERIF_SC"))
+            assertTrue(sourceFile.path, source.contains("DEFAULT_FONT_PRESET"))
             assertTrue(
                 sourceFile.path,
-                source.contains("fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)")
+                source.contains("fontPresetFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_FONT_PRESET)")
             )
             assertFalse(sourceFile.path, source.contains("fontPresetFlow.collectAsState(initial = 0)"))
         }

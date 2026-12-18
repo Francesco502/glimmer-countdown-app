@@ -68,4 +68,34 @@ class SnapWheelPickerTest {
             )
         )
     }
+
+    @Test
+    fun wheelOpticalStyleForDistance_interpolatesAlphaAndScaleSmoothly() {
+        val center = wheelOpticalStyleForDistance(distancePx = 0f, maxDistancePx = 96f)
+        assertEquals(1.0f, center.alpha, 0.001f)
+        assertEquals(1.0f, center.scale, 0.001f)
+
+        val mid = wheelOpticalStyleForDistance(distancePx = 48f, maxDistancePx = 96f)
+        assertEquals(0.66f, mid.alpha, 0.001f)
+        assertEquals(0.95f, mid.scale, 0.001f)
+
+        val edge = wheelOpticalStyleForDistance(distancePx = 140f, maxDistancePx = 96f)
+        assertEquals(0.32f, edge.alpha, 0.001f)
+        assertEquals(0.90f, edge.scale, 0.001f)
+    }
+
+    @Test
+    fun wheelTickState_suppressesInitialTickAndFiresOnEveryIndexChange() {
+        val tracker = WheelTickState()
+
+        assertFalse(tracker.onVisibleIndex(5))
+        assertFalse(tracker.onVisibleIndex(5))
+        assertTrue(tracker.onVisibleIndex(6))
+        assertFalse(tracker.onVisibleIndex(6))
+        assertTrue(tracker.onVisibleIndex(7))
+
+        tracker.reset()
+        assertFalse(tracker.onVisibleIndex(10))
+        assertTrue(tracker.onVisibleIndex(9))
+    }
 }

@@ -230,8 +230,10 @@ private fun applyStatusBarStyle(
     lightStatusBarIcons: Boolean? = null
 ) {
     val window = view.context.findActivity()?.window ?: return
-    window.statusBarColor = if (transparentStatusBar) android.graphics.Color.TRANSPARENT else backgroundColorArgb
-    window.navigationBarColor = backgroundColorArgb
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        window.statusBarColor = if (transparentStatusBar) android.graphics.Color.TRANSPARENT else backgroundColorArgb
+        window.navigationBarColor = backgroundColorArgb
+    }
     WindowCompat.getInsetsController(window, view).apply {
         isAppearanceLightStatusBars = if (transparentStatusBar) {
             lightStatusBarIcons ?: darkIcons

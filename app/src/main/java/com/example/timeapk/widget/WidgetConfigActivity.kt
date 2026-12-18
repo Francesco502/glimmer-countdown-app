@@ -62,13 +62,14 @@ import com.example.timeapk.TimeApplication
 import com.example.timeapk.LocalePreferenceMirror
 import com.example.timeapk.LocaleUtils
 import com.example.timeapk.data.LANG_ZH
+import com.example.timeapk.data.THEME_PRESET_XUAN
 import com.example.timeapk.ui.settings.WidgetConfigEditor
 import com.example.timeapk.ui.settings.WidgetConfigPreview
 import com.example.timeapk.ui.settings.WidgetPreviewBackdropMode
 import com.example.timeapk.ui.settings.WidgetPreviewBackdropSelector
 import com.example.timeapk.ui.settings.WidgetPreviewSizeStrip
 import com.example.timeapk.ui.settings.drawSimulatedWallpaperBackdrop
-import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
@@ -106,7 +107,8 @@ class WidgetConfigActivity : ComponentActivity() {
             val customSurfaceHex by prefs.customSurfaceHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customPrimaryHex by prefs.customPrimaryHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customOnBackgroundHex by prefs.customOnBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
-            val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
+            val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_FONT_PRESET)
+            val themePreset by prefs.themePresetFlow.collectAsStateWithLifecycle(initialValue = THEME_PRESET_XUAN)
             val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
             var backdropMode by rememberSaveable { mutableStateOf(WidgetPreviewBackdropMode.LIVE_WALLPAPER) }
 
@@ -114,6 +116,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 themeMode = themeMode,
                 darkTheme = isSystemInDarkTheme(),
                 dynamicColor = dynamicColor,
+                themePreset = themePreset,
                 fontPreset = fontPreset,
                 baseFontScale = appBaseFontScale,
                 customBackgroundHex = customBackgroundHex,

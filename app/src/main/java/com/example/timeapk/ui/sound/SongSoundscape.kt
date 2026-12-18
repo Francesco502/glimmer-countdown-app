@@ -1,41 +1,43 @@
 package com.example.timeapk.ui.sound
 
+import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.AudioManager
+import android.media.SoundPool
+import androidx.annotation.RawRes
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
+import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 enum class SongSoundEffect(
-    val durationMs: Int,
-    val fundamentalHz: Double,
-    val overtoneHz: Double,
-    val volume: Float = 0.12f
+    @param:RawRes val rawResId: Int,
+    val volume: Float
 ) {
-    Action(durationMs = 76, fundamentalHz = 740.0, overtoneHz = 1110.0, volume = 0.12f),
-    Commit(durationMs = 132, fundamentalHz = 392.0, overtoneHz = 784.0, volume = 0.12f)
+    Action(rawResId = R.raw.song_foley_tap, volume = 0.24f),
+    PageTurn(rawResId = R.raw.song_foley_paper, volume = 0.22f),
+    Commit(rawResId = R.raw.song_foley_commit, volume = 0.26f),
+    SealStamp(rawResId = R.raw.song_foley_seal, volume = 0.28f)
 }
 
 class SongSoundController internal constructor(
+    private val context: Context?,
     private val enabled: Boolean
 ) {
     fun play(effect: SongSoundEffect) {
-        SongSoundscape.play(effect, enabled)
+        if (!enabled) return
+        val appContext = context ?: return
+        SongSoundscape.play(appContext, effect, enabled = true)
+    }
+
+    fun preview(effect: SongSoundEffect) {
+        val appContext = context ?: return
+        SongSoundscape.preview(appContext, effect)
     }
 }
 
@@ -44,75 +46,89 @@ fun rememberSongSoundscape(): SongSoundController {
     val context = LocalContext.current.applicationContext
     val app = context as? TimeApplication
     if (app == null) {
-        return remember { SongSoundController(enabled = false) }
+        return remember(context) { SongSoundController(context = context, enabled = false) }
     }
     val enabled by app.userPrefs.songSoundEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
-    return remember(enabled) {
-        SongSoundController(enabled)
+    return remember(context, enabled) {
+        SongSoundController(context = context, enabled = enabled)
     }
 }
 
 object SongSoundscape {
-    private const val SampleRateHz = 22_050
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pcmCache = ConcurrentHashMap<SongSoundEffect, ShortArray>()
-    private val playMutex = Mutex()
+    private const val MAX_STREAMS = 3
+    private val lock = Any()
+    @Volatile
+    private var soundPool: SoundPool? = null
+    private val effectToSampleId = EnumMap<SongSoundEffect, Int>(SongSoundEffect::class.java)
+    private val loadedSampleIds = ConcurrentHashMap.newKeySet<Int>()
+    @Volatile
+    private var pendingEffect: SongSoundEffect? = null
 
-    fun play(effect: SongSoundEffect, enabled: Boolean) {
-        if (!enabled) return
-        scope.launch {
-            if (!playMutex.tryLock()) return@launch
-            try {
-                runCatching {
-                    playGeneratedEffect(effect)
+    fun ensureInitialized(context: Context) {
+        if (soundPool != null) return
+        val appContext = context.applicationContext ?: context
+        synchronized(lock) {
+            if (soundPool != null) return
+            runCatching {
+                val pool = SoundPool.Builder()
+                    .setMaxStreams(MAX_STREAMS)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .build()
+                pool.setOnLoadCompleteListener { loadedPool, sampleId, status ->
+                    if (status != 0) return@setOnLoadCompleteListener
+                    loadedSampleIds.add(sampleId)
+                    val pending = pendingEffect
+                    if (pending != null && effectToSampleId[pending] == sampleId) {
+                        pendingEffect = null
+                        runCatching {
+                            loadedPool.play(sampleId, pending.volume, pending.volume, 1, 0, 1f)
+                        }
+                    }
                 }
-            } finally {
-                playMutex.unlock()
+                SongSoundEffect.entries.forEach { effect ->
+                    val sampleId = pool.load(appContext, effect.rawResId, 1)
+                    if (sampleId > 0) {
+                        effectToSampleId[effect] = sampleId
+                    }
+                }
+                soundPool = pool
             }
         }
     }
 
-    private suspend fun playGeneratedEffect(effect: SongSoundEffect) {
-        val pcm = pcmCache.getOrPut(effect) { effect.buildPcm() }
-        var track: AudioTrack? = null
-        try {
-            track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SampleRateHz)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(pcm.size * Short.SIZE_BYTES)
-                .build()
-            track.write(pcm, 0, pcm.size)
-            track.play()
-            delay(effect.durationMs.toLong() + 36L)
-        } finally {
-            track?.release()
+    fun play(context: Context, effect: SongSoundEffect, enabled: Boolean) {
+        if (!enabled) return
+        trigger(context, effect)
+    }
+
+    fun preview(context: Context, effect: SongSoundEffect) {
+        trigger(context, effect)
+    }
+
+    private fun trigger(context: Context, effect: SongSoundEffect) {
+        if (!isRingerModeNormal(context)) return
+        ensureInitialized(context)
+        val pool = soundPool ?: return
+        val sampleId = effectToSampleId[effect] ?: return
+        if (!loadedSampleIds.contains(sampleId)) {
+            pendingEffect = effect
+            return
+        }
+        runCatching {
+            pool.play(sampleId, effect.volume, effect.volume, 1, 0, 1f)
         }
     }
 
-    private fun SongSoundEffect.buildPcm(): ShortArray {
-        val sampleCount = (SampleRateHz * durationMs / 1000.0).roundToInt().coerceAtLeast(1)
-        return ShortArray(sampleCount) { index ->
-            val t = index.toDouble() / SampleRateHz
-            val progress = index.toDouble() / sampleCount
-            val brushAttack = 1.0 - exp(-72.0 * t)
-            val naturalDecay = exp(-5.8 * progress)
-            val tone = sin(2.0 * PI * fundamentalHz * t) * 0.70 +
-                sin(2.0 * PI * overtoneHz * t) * 0.22 +
-                sin(2.0 * PI * fundamentalHz * 0.5 * t) * 0.08
-            val value = (tone * brushAttack * naturalDecay * volume).coerceIn(-1.0, 1.0)
-            (value * Short.MAX_VALUE).toInt().toShort()
-        }
+    private fun isRingerModeNormal(context: Context): Boolean {
+        return runCatching {
+            val audioManager = context.getSystemService(AudioManager::class.java)
+                ?: return@runCatching true
+            audioManager.ringerMode == AudioManager.RINGER_MODE_NORMAL
+        }.getOrDefault(false)
     }
 }

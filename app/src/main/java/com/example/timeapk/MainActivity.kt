@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.example.timeapk.data.LANG_ZH
-import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.data.THEME_PRESET_XUAN
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.AnimationSpecs
 import com.example.timeapk.ui.theme.TimeAPKTheme
 import com.example.timeapk.widget.WidgetDateBoundaryScheduler
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val openEventIdState = mutableStateOf<Int?>(null)
+    private val openShareEventIdState = mutableStateOf<Int?>(null)
     private val shortcutActionState = mutableStateOf<String?>(null)
 
     override fun attachBaseContext(newBase: Context) {
@@ -37,12 +40,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         if (savedInstanceState == null) {
             updateOpenEventIdFromIntent(intent)
         }
         migrateLocaleMirror()
         setContent {
             val openEventId by openEventIdState
+            val openShareEventId by openShareEventIdState
             val shortcutAction by shortcutActionState
             val app = applicationContext as TimeApplication
             val prefs = app.userPrefs
@@ -51,10 +56,11 @@ class MainActivity : ComponentActivity() {
             val customSurfaceHex by prefs.customSurfaceHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customPrimaryHex by prefs.customPrimaryHexFlow.collectAsStateWithLifecycle(initialValue = null)
             val customOnBackgroundHex by prefs.customOnBackgroundHexFlow.collectAsStateWithLifecycle(initialValue = null)
-            val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = FONT_PRESET_NOTO_SERIF_SC)
+            val fontPreset by prefs.fontPresetFlow.collectAsStateWithLifecycle(initialValue = DEFAULT_FONT_PRESET)
             val appBaseFontScale by prefs.appBaseFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
             val reduceMotionEnabled by prefs.reduceMotionEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
             val dynamicColorEnabled by prefs.dynamicColorEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+            val themePreset by prefs.themePresetFlow.collectAsStateWithLifecycle(initialValue = THEME_PRESET_XUAN)
 
             SideEffect {
                 val systemReducedMotion = !ValueAnimator.areAnimatorsEnabled()
@@ -65,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 themeMode = themeMode,
                 darkTheme = isSystemInDarkTheme(),
                 dynamicColor = dynamicColorEnabled,
+                themePreset = themePreset,
                 fontPreset = fontPreset,
                 baseFontScale = appBaseFontScale,
                 customBackgroundHex = customBackgroundHex,
@@ -76,12 +83,19 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    // TODO(Checkpoint 1): wire initialOpenShareEventId = openShareEventId once TimeApp.kt accepts it.
                     TimeApp(
-                        initialOpenEventId = openEventId,
+                        initialOpenEventId = openEventId ?: openShareEventId,
                         onOpenEventIdConsumed = {
                             openEventIdState.value = null
-                            intent?.removeExtra("open_event_id")
+                            openShareEventIdState.value = null
+                            intent?.removeExtra(EXTRA_OPEN_EVENT_ID)
+                            intent?.removeExtra(EXTRA_OPEN_SHARE_EVENT_ID)
+                            intent?.removeExtra(EXTRA_OPEN_SHARE)
                             intent?.removeExtra("from_shortcut")
+                            if (intent?.data?.scheme == DEEP_LINK_SCHEME) {
+                                intent?.data = null
+                            }
                         },
                         shortcutAction = shortcutAction,
                         onShortcutConsumed = {
@@ -113,8 +127,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateOpenEventIdFromIntent(intent: Intent) {
-        val openEventId = intent.getIntExtra("open_event_id", -1).takeIf { it >= 0 }
+        val deepLinkEventId = parseDeepLinkEventId(intent)
+        val openShareEventId = parseOpenShareEventId(intent, deepLinkEventId)
+        val openEventId = intent.getIntExtra(EXTRA_OPEN_EVENT_ID, -1).takeIf { it >= 0 }
+            ?: deepLinkEventId
+            ?: openShareEventId
         openEventIdState.value = openEventId
+        openShareEventIdState.value = openShareEventId
         if (openEventId != null) {
             AppShortcutManager.reportPinnedEventUsedIfApplicable(
                 this,
@@ -146,6 +165,30 @@ class MainActivity : ComponentActivity() {
             if (platform != null && platform != stored) {
                 app.syncPlatformLocaleIfNeeded(enqueueRescheduleOnChange = true)
             }
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_EVENT_ID = "open_event_id"
+        const val EXTRA_OPEN_SHARE_EVENT_ID = "open_share_event_id"
+        const val EXTRA_OPEN_SHARE = "open_share"
+        private const val DEEP_LINK_SCHEME = "glimmer"
+        private const val DEEP_LINK_HOST_EVENT = "event"
+
+        internal fun parseDeepLinkEventId(intent: Intent?): Int? {
+            val data = intent?.data ?: return null
+            if (data.scheme != DEEP_LINK_SCHEME || data.host != DEEP_LINK_HOST_EVENT) return null
+            return data.lastPathSegment?.toIntOrNull()?.takeIf { it >= 0 }
+        }
+
+        internal fun parseOpenShareEventId(intent: Intent?, fallbackEventId: Int? = null): Int? {
+            if (intent == null) return null
+            val explicitShareId = intent.getIntExtra(EXTRA_OPEN_SHARE_EVENT_ID, -1).takeIf { it >= 0 }
+            if (explicitShareId != null) return explicitShareId
+            if (intent.getBooleanExtra(EXTRA_OPEN_SHARE, false)) {
+                return intent.getIntExtra(EXTRA_OPEN_EVENT_ID, -1).takeIf { it >= 0 } ?: fallbackEventId
+            }
+            return null
         }
     }
 }
