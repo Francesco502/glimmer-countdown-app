@@ -15,7 +15,10 @@ import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
 import com.example.timeapk.data.*
 import com.example.timeapk.notifications.RescheduleAllWorker
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.ui.components.SnapWheelPicker
+import com.example.timeapk.ui.sound.SongSoundEffect
+import com.example.timeapk.ui.sound.SongSoundscape
 import com.example.timeapk.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,12 +38,16 @@ fun DisplaySettingsContent(
     val prefs = app.userPrefs
     val scope = rememberCoroutineScope()
     val activity = context.findActivity()
+    val haptics = rememberSongHaptics()
 
     val languageMode by prefs.languageModeFlow.collectAsStateWithLifecycle(initialValue = LANG_ZH)
     val showHours by prefs.showHoursFlow.collectAsStateWithLifecycle(initialValue = true)
     val homeDensityMode by prefs.homeDensityModeFlow.collectAsStateWithLifecycle(initialValue = 1)
     val nearestBannerEnabled by prefs.homeNearestBannerEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val dateFormatMode by prefs.dateFormatModeFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val calendarWeekStart by prefs.calendarWeekStartFlow.collectAsStateWithLifecycle(
+        initialValue = CALENDAR_WEEK_START_SYSTEM
+    )
     val reduceMotionEnabled by prefs.reduceMotionEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val songSoundEnabled by prefs.songSoundEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
 
@@ -60,6 +67,7 @@ fun DisplaySettingsContent(
                     label = label,
                     selected = languageMode == value,
                     onClick = {
+                        haptics.tick()
                         scope.launch {
                             val app = context.applicationContext as TimeApplication
                             prefs.setLanguageMode(value)
@@ -101,7 +109,10 @@ fun DisplaySettingsContent(
                 SettingsRadioRow(
                     label = stringResource(titleRes),
                     selected = homeDensityMode == value,
-                    onClick = { scope.launch { prefs.setHomeDensityMode(value) } },
+                    onClick = {
+                        haptics.tick()
+                        scope.launch { prefs.setHomeDensityMode(value) }
+                    },
                     supportingText = stringResource(summaryRes)
                 )
             }
@@ -117,7 +128,33 @@ fun DisplaySettingsContent(
                 SettingsRadioRow(
                     label = stringResource(labelRes),
                     selected = dateFormatMode == value,
-                    onClick = { scope.launch { prefs.setDateFormatMode(value) } }
+                    onClick = {
+                        haptics.tick()
+                        scope.launch { prefs.setDateFormatMode(value) }
+                    }
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = SongDesignTokens.BorderAlphaSoft))
+        Text(
+            text = stringResource(R.string.calendar_week_start_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+        )
+        SettingsRadioGroup {
+            listOf(
+                CALENDAR_WEEK_START_SYSTEM to R.string.calendar_week_start_system,
+                CALENDAR_WEEK_START_MONDAY to R.string.calendar_week_start_monday,
+                CALENDAR_WEEK_START_SUNDAY to R.string.calendar_week_start_sunday
+            ).forEach { (value, labelRes) ->
+                SettingsRadioRow(
+                    label = stringResource(labelRes),
+                    selected = calendarWeekStart == value,
+                    onClick = {
+                        haptics.tick()
+                        scope.launch { prefs.setCalendarWeekStart(value) }
+                    }
                 )
             }
         }
@@ -135,7 +172,12 @@ fun DisplaySettingsContent(
             title = stringResource(R.string.settings_song_sound_title),
             summary = stringResource(R.string.settings_song_sound_summary),
             checked = songSoundEnabled,
-            onCheckedChange = { scope.launch { prefs.setSongSoundEnabled(it) } }
+            onCheckedChange = {
+                if (it) {
+                    SongSoundscape.preview(context, SongSoundEffect.Action)
+                }
+                scope.launch { prefs.setSongSoundEnabled(it) }
+            }
         )
     }
 }

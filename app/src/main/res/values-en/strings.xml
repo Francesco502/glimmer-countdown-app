@@ -775,6 +775,7 @@
     <string name="notification_action_snooze_1h">Snooze 1h</string>
     <string name="notification_action_share">Share</string>
     <string name="notification_action_archive">Archive</string>
+<<<<<<< HEAD
     <!-- v5.0 home-calendar -->
     <string name="home_settings_update_cd">%1$s, %2$s</string>
     <!-- v5.0 detail-entry-share -->
@@ -799,5 +800,9 @@
     <string name="widget_config_discard_message">Your widget changes have not been saved yet. Discard them?</string>
     <string name="widget_config_discard_confirm">Discard</string>
     <string name="widget_config_keep_editing">Keep editing</string>
+    <!-- v5.0 settings-curated -->
+    <string name="settings_custom_colors_advanced_title">Advanced custom palette</string>
+    <string name="settings_app_font_scale_slider_cd">App font scale</string>
+    <string name="settings_theme_preset_selected">Selected</string>
 </resources>
 

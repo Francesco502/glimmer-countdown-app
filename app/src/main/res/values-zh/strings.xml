@@ -712,6 +712,7 @@
     <string name="notification_action_snooze_1h">延后 1 小时</string>
     <string name="notification_action_share">分享</string>
     <string name="notification_action_archive">归档</string>
+<<<<<<< HEAD
     <!-- v5.0 home-calendar -->
     <string name="home_settings_update_cd">%1$s，%2$s</string>
     <!-- v5.0 detail-entry-share -->
@@ -736,5 +737,9 @@
     <string name="widget_config_discard_message">当前小组件配置尚未保存，确定放弃吗？</string>
     <string name="widget_config_discard_confirm">放弃</string>
     <string name="widget_config_keep_editing">继续编辑</string>
+    <!-- v5.0 settings-curated -->
+    <string name="settings_custom_colors_advanced_title">高级自定义调色</string>
+    <string name="settings_app_font_scale_slider_cd">应用字体缩放</string>
+    <string name="settings_theme_preset_selected">已选</string>
 </resources>
 

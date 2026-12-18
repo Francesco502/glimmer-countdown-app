@@ -1,6 +1,12 @@
 package com.example.timeapk.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,9 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -47,7 +55,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import com.example.timeapk.R
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.ui.components.rememberPressScale
+import com.example.timeapk.ui.theme.AnimationSpecs
+import com.example.timeapk.ui.theme.InkRuleLine
 import com.example.timeapk.ui.theme.SongDesignTokens
 import com.example.timeapk.ui.theme.SongLineIcon
 import com.example.timeapk.ui.theme.SongLineIconKind
@@ -123,25 +134,37 @@ fun SettingsCategoryRow(
     category: SettingsCategory,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    summary: String? = null
+    summary: String? = null,
+    selected: Boolean = false
 ) {
     val (pressModifier, interactionSource) = rememberPressScale()
+    val haptics = rememberSongHaptics()
+    val rowBackground = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+    } else {
+        Color.Transparent
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(rowBackground)
             .then(pressModifier)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
-                onClick = onClick
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                }
             )
-            .padding(horizontal = 2.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SongSettingMark(
             kind = category.mark,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
+            tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.88f),
             size = SongDesignTokens.IconDefault.dp
         )
         Spacer(modifier = Modifier.width(16.dp))
@@ -149,7 +172,7 @@ fun SettingsCategoryRow(
             Text(
                 text = stringResource(category.titleRes),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
             if (!summary.isNullOrBlank()) {
@@ -185,6 +208,7 @@ fun SettingsSwitchRow(
     enabled: Boolean = true
 ) {
     val stateDescriptionText = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
+    val haptics = rememberSongHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -193,7 +217,10 @@ fun SettingsSwitchRow(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
-                onValueChange = onCheckedChange
+                onValueChange = { next ->
+                    haptics.toggle(next)
+                    onCheckedChange(next)
+                }
             )
             .semantics(mergeDescendants = true) { stateDescription = stateDescriptionText }
             .padding(vertical = 10.dp),
@@ -265,7 +292,7 @@ fun SongToggle(
     }
     Box(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .then(semanticsModifier)
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
@@ -351,7 +378,7 @@ fun SettingsValueRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,7 +412,7 @@ fun SettingsActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -473,9 +500,11 @@ fun SettingsGroupHeader(
         text = title,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(vertical = 12.dp)
+        modifier = modifier
+            .padding(vertical = 12.dp)
+            .semantics { heading() }
     )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    InkRuleLine(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 }
 
 @Composable
@@ -494,8 +523,15 @@ fun SettingsExpandableSection(
     val toggleContentDescription = stringResource(
         if (expanded) R.string.settings_section_collapse else R.string.settings_section_expand
     )
+    val haptics = rememberSongHaptics()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = AnimationSpecs.smallTween(),
+        label = "settingsExpandChevron"
+    )
 
     fun toggleExpanded() {
+        haptics.tick()
         expanded = !expanded
         onExpandedChange?.invoke(expanded)
     }
@@ -505,6 +541,7 @@ fun SettingsExpandableSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(
                     role = Role.Button,
                     onClick = { toggleExpanded() }
@@ -536,13 +573,18 @@ fun SettingsExpandableSection(
                 }
             }
             SongLineIcon(
-                kind = if (expanded) SongLineIconKind.ChevronUp else SongLineIconKind.ChevronDown,
+                kind = SongLineIconKind.ChevronDown,
                 contentDescription = toggleContentDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                size = 22.dp
+                size = 22.dp,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
             )
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
