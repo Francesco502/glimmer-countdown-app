@@ -403,6 +403,10 @@ class Smoke:
         self.run("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c",
                  "android.intent.category.LAUNCHER", "-n", COMPONENT, timeout=30)
 
+    def return_home_if_on_detail(self):
+        if self.tree().contains(("Event detail", "事件详情")):
+            self.tap_action("back")
+
     def execute(self):
         self.run("get-state")
         self.run("shell", "getprop", destination=self.output / "device-properties.txt")
@@ -476,6 +480,7 @@ class Smoke:
         self.field_text("note", note)
         self.checkpoint("12-persisted-note")
         self.tap_action("back")
+        self.return_home_if_on_detail()
         self.evidence["passed"] = True
         self.evidence["scope"] = "One small new draft; actual AMS background-process termination with retained task; no natural LMK, large-draft OS, save-in-flight, or physical-device claim."
 
@@ -580,6 +585,7 @@ class Smoke:
         self.checkpoint(self.stage)
         self.hide_keyboard()
         self.tap_action("back")
+        self.return_home_if_on_detail()
         self.evidence["passed"] = True
         self.evidence["scope"] = (
             f"One saved synthetic event upgraded from {'/'.join(UPGRADE_BASELINE)} to "
@@ -624,6 +630,7 @@ class Smoke:
         widget = ("Widget settings", "小组件设置")
         defaults = ("Default configuration", "默认配置")
         preview = ("Preview", "预览")
+        self.return_home_if_on_detail()
         self.stage = "pages-01-home-cards"
         self.tap(self.seek("Cards tab", lambda tree: tree.action(cards, allow_selected=True)))
 
@@ -783,7 +790,17 @@ class Smoke:
         self.stage = "share-04-chooser"
         self.tap(self.seek("reopen detail Share", lambda tree: tree.action(share)))
         tree = self.seek("rendered share dialog", dialog_ready)
-        self.tap(tree.action(send))
+        text_matches = []
+        for node in tree.nodes:
+            if node.get("text") not in send:
+                continue
+            target = node
+            while target is not None and target.get("clickable") != "true":
+                target = tree.parents.get(target)
+            if target is not None and target.get("enabled") != "false" and bounds(target):
+                text_matches.append(target)
+        unique_text_matches = list(dict.fromkeys(text_matches))
+        self.tap(unique_text_matches[0] if len(unique_text_matches) == 1 else tree.action(send))
 
         def chooser_activity():
             state = self.text("shell", "dumpsys", "activity", "activities")

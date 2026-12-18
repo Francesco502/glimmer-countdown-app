@@ -143,6 +143,30 @@ class UpgradeVersionTest(unittest.TestCase):
         smoke.reveal_note_if_collapsed()
         self.assertEqual(0, len(taps))
 
+    def test_return_home_if_on_detail_taps_back_only_on_detail_page(self):
+        smoke = object.__new__(smoke_module.Smoke)
+        detail = smoke_module.UiTree(
+            '<hierarchy><node package="com.example.timeapk" bounds="[0,0][1080,1920]">'
+            '<node package="com.example.timeapk" text="事件详情" bounds="[200,80][500,140]"/>'
+            '</node></hierarchy>'
+        )
+        home = smoke_module.UiTree(
+            '<hierarchy><node package="com.example.timeapk" bounds="[0,0][1080,1920]">'
+            '<node package="com.example.timeapk" text="卡片" bounds="[100,160][220,210]"/>'
+            '</node></hierarchy>'
+        )
+        back_calls = []
+        smoke.tap_action = lambda key: back_calls.append(key)
+
+        smoke.tree = lambda: detail
+        smoke.return_home_if_on_detail()
+        self.assertEqual(["back"], back_calls)
+
+        back_calls.clear()
+        smoke.tree = lambda: home
+        smoke.return_home_if_on_detail()
+        self.assertEqual([], back_calls)
+
     def test_workflow_pins_the_published_439_baseline(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/android-apk-qa.yml").read_text(encoding="utf-8")
