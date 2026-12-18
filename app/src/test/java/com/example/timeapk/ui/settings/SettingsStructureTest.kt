@@ -233,14 +233,13 @@ class SettingsStructureTest {
         )
         val labelRowBlock = source.substringAfter("private fun DetailLabelRow(")
 
-        assertTrue(source.contains("private val DetailSupplementContentMaxWidth = 340.dp"))
         assertTrue(source.contains("private val DetailSupplementLabelWidth ="))
         assertTrue(supplementBlock.contains("horizontalAlignment = Alignment.CenterHorizontally"))
         assertTrue(supplementBlock.contains("if (nodes.isNotEmpty()) DetailSupplementTable {"))
         assertTrue(supplementBlock.contains("R.string.detail_recent_dates"))
-        assertTrue(supplementBlock.contains(".widthIn(max = DetailSupplementContentMaxWidth)"))
+        assertTrue(supplementBlock.contains(".fillMaxWidth()"))
         assertTrue(labelRowBlock.contains("modifier = modifier"))
-        assertTrue(labelRowBlock.contains(".widthIn(max = DetailSupplementContentMaxWidth)"))
+        assertTrue(labelRowBlock.contains(".fillMaxWidth()"))
         assertTrue(labelRowBlock.contains("val largeTextLayout = useLargeTextLayout(LocalDensity.current.fontScale)"))
         assertTrue(labelRowBlock.contains("if (largeTextLayout)"))
         assertTrue(labelRowBlock.contains("modifier = Modifier.fillMaxWidth()"))
@@ -292,7 +291,7 @@ class SettingsStructureTest {
     fun detailScreenUsesSongSharePreviewBeforeNativeShare() {
         val source = readSource("ui/detail/DetailScreen.kt")
 
-        assertTrue(source.contains("SongFormDialog("))
+        assertTrue(source.contains("ModalBottomSheet("))
         assertTrue(source.contains("EventShareCard("))
         assertTrue(source.contains("EventShareImageRenderer"))
         assertTrue(source.contains("ShareImageStore"))

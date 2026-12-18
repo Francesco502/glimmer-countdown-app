@@ -712,7 +712,6 @@
     <string name="notification_action_snooze_1h">延后 1 小时</string>
     <string name="notification_action_share">分享</string>
     <string name="notification_action_archive">归档</string>
-<<<<<<< HEAD
     <!-- v5.0 home-calendar -->
     <string name="home_settings_update_cd">%1$s，%2$s</string>
     <!-- v5.0 detail-entry-share -->

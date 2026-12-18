@@ -83,19 +83,21 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    // TODO(Checkpoint 1): wire initialOpenShareEventId = openShareEventId once TimeApp.kt accepts it.
                     TimeApp(
-                        initialOpenEventId = openEventId ?: openShareEventId,
+                        initialOpenEventId = openEventId,
                         onOpenEventIdConsumed = {
                             openEventIdState.value = null
-                            openShareEventIdState.value = null
                             intent?.removeExtra(EXTRA_OPEN_EVENT_ID)
-                            intent?.removeExtra(EXTRA_OPEN_SHARE_EVENT_ID)
-                            intent?.removeExtra(EXTRA_OPEN_SHARE)
                             intent?.removeExtra("from_shortcut")
                             if (intent?.data?.scheme == DEEP_LINK_SCHEME) {
                                 intent?.data = null
                             }
+                        },
+                        initialOpenShareEventId = openShareEventId,
+                        onOpenShareEventIdConsumed = {
+                            openShareEventIdState.value = null
+                            intent?.removeExtra(EXTRA_OPEN_SHARE_EVENT_ID)
+                            intent?.removeExtra(EXTRA_OPEN_SHARE)
                         },
                         shortcutAction = shortcutAction,
                         onShortcutConsumed = {

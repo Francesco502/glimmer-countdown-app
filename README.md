@@ -1,10 +1,10 @@
-# 拾光（Glimmer）4.3.9
+# 拾光（Glimmer）5.0.0
 
 拾光是一款面向 Android 的倒数日、生日与纪念日应用。它把日子整理成安静的纸笺、月历和桌面小组件，让重要时刻能被看见，也能被系统提醒与日历同步照顾到。
 
-4.3.9 落地「宋韵家族排版基线 v1.1（Song Family Baseline v1.1）」：引入按渲染字号插值的宋韵光学字重（`220 → 285 → 400`），为首页卡片、详情主卡与桌面小组件全面补齐严格单行自适应防溢出，单事件桌面小组件改为内置宋体与单位基线对齐合绘位图（支持 API 31+ 日夜自动切换与字体预设联动），列表小组件移除粗体改用 `serif` 常规字重并优先缩字保单行，同时对齐分享长图色板至 v1.0 基线。[发布检查清单](docs/RELEASE_CHECKLIST.md)
+5.0.0 为面向「东方时间器物」工艺标杆的重大升级（当前为本地候选版本，尚未公开发布）：重构「宋韵家族视觉基线 v2.0（Song Family Baseline v2.0）」与手绘双弧青瓷徽标，将「宋题黑文」设为默认并补齐表格等宽数字与分级字距；首页去繁就简融入事件主题色点与时间温度梯度，月历居中改版为跟手翻页与地区周起始日；全面接入 `SharedTransitionLayout` 空间叙事转场、全链路触感与低延迟 `SoundPool` 器物微声；升级渐进式录入、详情岁序刻度/当日朱印仪式与三版式收藏级分享工作台；现代化重构 API 31+ `RemoteCollectionItems` 桌面小组件、修复材质与动态色隔离并支持桌面一键添加与锁屏显示；适配全应用 Edge-to-Edge、预测性返回、平板双栏与折叠屏铰链感知。[发布检查清单](docs/RELEASE_CHECKLIST.md)
 
-**唯一正式发布渠道：GitHub Release。** 4.3.9 的唯一官方资产为 Direct APK `glimmer-countdown-4-3-9.apk`，覆盖升级基线为 4.3.8。Play flavor 仅保留用于兼容性与开发回归。
+**唯一正式发布渠道：GitHub Release。** 5.0.0 的唯一官方资产为 Direct APK `glimmer-countdown-5-0-0.apk`，覆盖升级基线为 4.3.9。Play flavor 仅保留用于兼容性与开发回归。
 
 最新公开版本为 `4.3.9`，已于 2026-12-15 发布。[下载 v4.3.9 APK](https://github.com/Francesco502/glimmer-countdown-app/releases/tag/v4.3.9)
 
@@ -101,9 +101,9 @@
 
 ## 版本信息
 
-- 当前源码 `versionName` 为 `4.3.8`
-- 当前源码 `versionCode` 为 `38`
-- 4.3.8 已于 2026-12-13 通过全量 CI/QA 与真机核验并公开发布。[更新日志](CHANGELOG.md)
+- 当前源码 `versionName` 为 `5.0.0`（候选 / 未发布）
+- 当前源码 `versionCode` 为 `40`
+- 最新已公开发布版本为 `4.3.9`（2026-12-15）。[更新日志](CHANGELOG.md)
 
 ## 构建与运行
 
@@ -123,20 +123,20 @@
 ./gradlew testPlayDebugUnitTest assemblePlayDebug
 ```
 
-默认产物为 `app/build/outputs/apk/direct/release/glimmer-countdown-4-3-8.apk`。
+默认产物为 `app/build/outputs/apk/direct/release/glimmer-countdown-5-0-0.apk`。
 
 ## 发布与验证
 
-4.3.8 的发布检查包括以下项目。实际结果以当前清单为准。
+5.0.0 的发布检查包括以下项目。实际结果以当前清单为准。
 
 - `testDirectDebugUnitTest testPlayDebugUnitTest`
 - `compileDirectDebugAndroidTestKotlin compilePlayDebugAndroidTestKotlin`
 - `lintDirectDebug lintDirectRelease lintPlayRelease lintVitalDirectRelease lintVitalPlayRelease`
 - `assembleDirectRelease`，或按[发布指引](docs/release_and_update_guide.md)从最终 tag 的 CI 未签名 Release 工件在本机完成正式签名
 - Direct release APK 正式证书、精确证书指纹与 SHA-256 验证
-- Direct APK 在 API 26、31、36 模拟器上从 4.3.7 覆盖升级、确认事件保留并检查进程终止后的草稿恢复
+- Direct APK 在 API 26、31、36 模拟器上从 4.3.9 覆盖升级、确认事件保留并检查进程终止后的草稿恢复
 - API 36 核对卡片、列表、月历、事件详情、设置、小组件预览、分享和应用内更新
-- GitHub Release 仅上传 `glimmer-countdown-4-3-8.apk`，发布后复验匿名下载文件与应用内更新状态
+- GitHub Release 仅上传 `glimmer-countdown-5-0-0.apk`，发布后复验匿名下载文件与应用内更新状态
 
 publisher 会拒绝脏工作区或未指向 exact tag 的 `HEAD`，并核对输出元数据与 APK 的真实包名、版本、权限和非调试状态。发布流程禁止移动已推送的 tag 或覆盖已发布 Release，GitHub Release 仅上传 exact Direct APK。
 

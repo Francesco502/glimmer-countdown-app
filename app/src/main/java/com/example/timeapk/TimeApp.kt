@@ -92,14 +92,15 @@ fun TimeApp(
     navController: NavHostController = rememberNavController(),
     initialOpenEventId: Int? = null,
     onOpenEventIdConsumed: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") initialOpenShareEventId: Int? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenShareEventIdConsumed: () -> Unit = {},
+    initialOpenShareEventId: Int? = null,
+    onOpenShareEventIdConsumed: () -> Unit = {},
     shortcutAction: String? = null,
     onShortcutConsumed: () -> Unit = {}
 ) {
     // Wide screens keep the list/detail side-by-side selection. Compact screens use the Detail
     // navigation destination instead, so the system back stack owns the detail page.
     var selectedEventIdForDetail by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingAutoOpenShareEventId by rememberSaveable { mutableStateOf<Int?>(null) }
     var openCalendarTransientToken by rememberSaveable { mutableIntStateOf(0) }
     val app = LocalContext.current.applicationContext as TimeApplication
     val customCategories by app.categoryRepository.getAll().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -165,6 +166,21 @@ fun TimeApp(
                 navController.navigate(Routes.detail(id)) { launchSingleTop = true }
             }
             onOpenEventIdConsumed()
+        }
+    }
+    LaunchedEffect(initialOpenShareEventId) {
+        initialOpenShareEventId?.let { id ->
+            pendingAutoOpenShareEventId = id
+            navController.navigate(Routes.Home) {
+                popUpTo(Routes.Home) { inclusive = false }
+                launchSingleTop = true
+            }
+            if (wideScreen) {
+                selectedEventIdForDetail = id
+            } else {
+                navController.navigate(Routes.detail(id)) { launchSingleTop = true }
+            }
+            onOpenShareEventIdConsumed()
         }
     }
     LaunchedEffect(shortcutAction) {
@@ -295,6 +311,12 @@ fun TimeApp(
                                                             deleteWithUndo(event)
                                                         },
                                                         showBackButton = false,
+                                                        autoOpenShare = pendingAutoOpenShareEventId == detailId,
+                                                        onAutoOpenShareConsumed = {
+                                                            if (pendingAutoOpenShareEventId == detailId) {
+                                                                pendingAutoOpenShareEventId = null
+                                                            }
+                                                        },
                                                         modifier = Modifier.fillMaxSize()
                                                     )
                                                 } else {
@@ -336,6 +358,12 @@ fun TimeApp(
                                     onArchiveChange = homeViewModel::setArchived,
                                     onDeleteClick = { event -> deleteWithUndo(event) },
                                     showBackButton = true,
+                                    autoOpenShare = pendingAutoOpenShareEventId == eventId,
+                                    onAutoOpenShareConsumed = {
+                                        if (pendingAutoOpenShareEventId == eventId) {
+                                            pendingAutoOpenShareEventId = null
+                                        }
+                                    },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -435,6 +463,8 @@ private fun DetailPane(
     onArchiveChange: (Int, Boolean) -> Unit,
     onDeleteClick: suspend (Event) -> Boolean,
     showBackButton: Boolean,
+    autoOpenShare: Boolean = false,
+    onAutoOpenShareConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val eventLoadState by produceState(
@@ -452,6 +482,12 @@ private fun DetailPane(
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = initialEventState)
     val event = eventLoadState.second
+    LaunchedEffect(autoOpenShare, eventState?.event?.id) {
+        if (autoOpenShare && eventState != null) {
+            delay(50)
+            onAutoOpenShareConsumed()
+        }
+    }
     DetailScreen(
         eventState = eventState,
         eventMissing = eventLoadState.first && event == null,
@@ -463,6 +499,7 @@ private fun DetailPane(
             if (deletedEvent == null) false else onDeleteClick(deletedEvent)
         },
         showBackButton = showBackButton,
+        autoOpenShare = autoOpenShare,
         modifier = modifier
     )
 }

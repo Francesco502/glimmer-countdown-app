@@ -775,7 +775,6 @@
     <string name="notification_action_snooze_1h">Snooze 1h</string>
     <string name="notification_action_share">Share</string>
     <string name="notification_action_archive">Archive</string>
-<<<<<<< HEAD
     <!-- v5.0 home-calendar -->
     <string name="home_settings_update_cd">%1$s, %2$s</string>
     <!-- v5.0 detail-entry-share -->

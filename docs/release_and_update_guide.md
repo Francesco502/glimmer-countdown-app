@@ -1,10 +1,10 @@
-# TimeAPK 发布与更新指引（4.3.9）
+# TimeAPK 发布与更新指引（5.0.0）
 
-4.3.9 / versionCode=39 为当前候选版本，唯一官方资产为 Direct APK `glimmer-countdown-4-3-9.apk`，升级基线为公开 4.3.8 / 38。**唯一正式发布渠道：GitHub Release。** Play flavor 仅保留用于兼容性与开发回归。[发布检查清单](RELEASE_CHECKLIST.md)
+5.0.0 / versionCode=40 为当前候选版本，唯一官方资产为 Direct APK `glimmer-countdown-5-0-0.apk`，升级基线为公开 4.3.9 / 39。**唯一正式发布渠道：GitHub Release。** Play flavor 仅保留用于兼容性与开发回归。[发布检查清单](RELEASE_CHECKLIST.md)
 
 ## 一、发布身份与凭据
 
-Direct 包名为 `com.example.timeapk`，minSdk 26，targetSdk 36。正式签名须与公开 v4.3.8 兼容。正式证书 SHA-256 为 `3b7cb426a82664f891c69511cc2505b67128c8503664639f297291da4ea903ca`。
+Direct 包名为 `com.example.timeapk`，minSdk 26，targetSdk 36。正式签名须与公开 v4.3.9 兼容。正式证书 SHA-256 为 `3b7cb426a82664f891c69511cc2505b67128c8503664639f297291da4ea903ca`。
 
 既有 keystore 和配置只在本机使用，不进入 Git、日志或远端 runner。可用 `TIMEAPK_KEYSTORE_PROPERTIES` 指定配置；不要新建证书代替正式升级签名。
 
@@ -14,7 +14,7 @@ Direct 包名为 `com.example.timeapk`，minSdk 26，targetSdk 36。正式签名
 
 最终代码与发布文档已提交，且工作区干净 → 创建并推送不可变的 exact tag → 从该 tag 对应 commit 的工作树重新正式签名构建 → 验证签名、精确证书指纹与 SHA-256 → 准备安全凭据环境 → 运行发布脚本。
 
-使用最终发布 commit 创建 annotated `v4.3.9` tag。本地与远端 tag 解引用后的 commit 必须一致。禁止移动已推送 tag 或覆盖 published Release。不得复用旧构建产物，使用新构建目录或 `gradlew clean`，不能使用 `git clean`。
+使用最终发布 commit 创建 annotated `v5.0.0` tag。本地与远端 tag 解引用后的 commit 必须一致。禁止移动已推送 tag 或覆盖 published Release。不得复用旧构建产物，使用新构建目录或 `gradlew clean`，不能使用 `git clean`。
 
 ## 三、构建与 QA
 
@@ -27,22 +27,22 @@ Direct 包名为 `com.example.timeapk`，minSdk 26，targetSdk 36。正式签名
 最终 tag 对应提交的 CI 须通过 JVM、API26/31/36 native、runtime smoke、publisher 隔离 10/10 以及 R8 / shrinkResources。main 的 CI 通过后，将标签固定到同一提交，再从干净工作树构建正式 APK。也可以下载同一提交的未签名 APK，在本机验包并签名。
 
 1. 在无密钥 CI 从最终 tag 执行 `packageDirectRelease -x validateReleaseSigning`，保留 revision、原始未签名 APK 哈希与原始 `output-metadata.json`。
-2. 下载后核对原始哈希和唯一 directRelease / 4.3.9 / 39 元数据。本机先 zipalign，再由 apksigner 使用环境变量中的密码完成正式签名。
+2. 下载后核对原始哈希和唯一 directRelease / 5.0.0 / 40 元数据。本机先 zipalign，再由 apksigner 使用环境变量中的密码完成正式签名。
 3. 独立验证正式证书、单一签名者、签名方案、16KiB 对齐、非 debug、包名和 Direct 安装权限；记录正式 APK 大小 / SHA-256。
-4. 将发布元数据中唯一工件的 outputFile 改为正式文件名，与 `app/build/outputs/apk/direct/release/glimmer-countdown-4-3-9.apk` 一起准备。
-5. 通过临时 owned QA draft 运行 `android-apk-qa.yml`。API 26、31、36 从公开 4.3.8 / 38 覆盖升级到 4.3.9 / 39，核对首次安装时间、UID、事件标题、备注和日期，并检查进程终止后的草稿恢复。API 36 还检查页面和分享。
+4. 将发布元数据中唯一工件的 outputFile 改为正式文件名，与 `app/build/outputs/apk/direct/release/glimmer-countdown-5-0-0.apk` 一起准备。
+5. 通过临时 owned QA draft 运行 `android-apk-qa.yml`。API 26、31、36 从公开 4.3.9 / 39 覆盖升级到 5.0.0 / 40，核对首次安装时间、UID、事件标题、备注和日期，并检查进程终止后的草稿恢复。API 36 还检查页面和分享。
 
-升级基线固定为 `glimmer-countdown-4-3-8.apk`，7,589,032 bytes，SHA-256 `e5d57b6572fb13a8342e020902c05543ea199edcc272df784a91f0ac9d95ce8a`。
+升级基线固定为 `glimmer-countdown-4-3-9.apk`，7,605,672 bytes，SHA-256 `d49ef9c6138e0e4c290e1bc170db85ec82d9eea106a7ca0146f8342a7094157e`。
 
 ## 四、GitHub Release
 
 工作区存在 tracked / untracked 改动时拒绝发布；HEAD 须精确等于最终 tag。签名与正式包 QA 通过后执行：
 
 ```powershell
-.\scripts\publish-release.ps1 -Tag v4.3.9 -ReleaseName v4.3.9
+.\scripts\publish-release.ps1 -Tag v5.0.0 -ReleaseName v5.0.0
 ```
 
-脚本从 CHANGELOG 的 4.3.9 小节取公开说明，通过 Git ref 锁串行发布。删除 owned draft 中的所有旧资产，再上传唯一 exact Direct APK。整个 Release 只保留唯一的 exact Direct APK。脚本以 asset id、size、digest、下载 URL 和 MIME 绑定校验，并用最终 GET 验证正式公开状态。
+脚本从 CHANGELOG 的 5.0.0 小节取公开说明，通过 Git ref 锁串行发布。删除 owned draft 中的所有旧资产，再上传唯一 exact Direct APK。整个 Release 只保留唯一的 exact Direct APK。脚本以 asset id、size、digest、下载 URL 和 MIME 绑定校验，并用最终 GET 验证正式公开状态。
 
 存在残留锁时先调查活跃发布者和远端 mutation，不随意删除。若超时造成结果未知，先读取权威状态，不盲目重复发布或覆盖已有 Release。
 
@@ -52,4 +52,4 @@ Direct 包名为 `com.example.timeapk`，minSdk 26，targetSdk 36。正式签名
 
 ## 六、证据与未执行项
 
-历史版本证据见 [4.3.8 验证记录](releases/v4.3.8-development.md)。实体设备的覆盖安装、桌面呈现、小组件绑定和系统备份恢复按实际执行情况记录。
+历史版本证据见 [4.3.9 验证记录](releases/v4.3.9-development.md)。实体设备的覆盖安装、桌面呈现、小组件绑定和系统备份恢复按实际执行情况记录。

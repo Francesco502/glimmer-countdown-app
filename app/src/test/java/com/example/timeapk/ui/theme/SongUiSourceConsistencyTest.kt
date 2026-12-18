@@ -153,8 +153,8 @@ class SongUiSourceConsistencyTest {
         assertFalse(eventPickerBlock.contains("AlertDialog("))
         assertTrue(eventPickerBlock.countOccurrences("SongWheelPickerDialog(") >= 3)
 
-        assertFalse(datePickerSource.contains("ModalBottomSheet("))
-        assertFalse(datePickerSource.contains("rememberModalBottomSheetState("))
+        assertTrue(datePickerSource.contains("fun SongDateBottomSheetPicker("))
+        assertTrue(datePickerSource.contains("ModalBottomSheet("))
         assertFalse(datePickerSource.contains("AssistChip("))
         assertFalse(datePickerSource.contains("private fun <T> WheelColumn("))
         assertFalse(datePickerSource.contains("private fun <T> WheelSyncEffect("))
@@ -221,7 +221,8 @@ class SongUiSourceConsistencyTest {
         assertTrue(actionsBlock.contains("icon = SongLineIconKind.Search"))
         assertTrue(actionsBlock.contains("R.string.home_search_open"))
         assertTrue(actionsBlock.contains("HomeOverflowActionMenu("))
-        assertTrue(actionsBlock.contains("contentDescription = stringResource(R.string.settings_title)"))
+        assertTrue(actionsBlock.contains("R.string.settings_title"))
+        assertTrue(actionsBlock.contains("contentDescription = settingsDescription"))
         assertTrue(actionsBlock.contains("navigateToSettings()"))
         assertFalse(actionsBlock.contains("icon = Icons.Outlined.Settings"))
         assertFalse(menuBlock.contains("HomeSearchField("))
@@ -234,7 +235,7 @@ class SongUiSourceConsistencyTest {
         val optionBlock = source.substringAfter("private fun SongActionOptionTile(")
             .substringBefore("@Composable\ninternal fun InlineActionIconButton")
         val slipBlock = source.substringAfter("private fun SongActionSlip(")
-            .substringBefore("@Composable\nprivate fun SongActionSlipFoldDecoration")
+            .substringBefore("@Composable\nprivate fun SongActionSlipDivider")
 
         assertTrue(optionBlock.contains(".heightIn(min = HomeOverflowActionItemHeight)"))
         assertTrue(slipBlock.contains(".verticalScroll(rememberScrollState())"))
@@ -285,16 +286,15 @@ class SongUiSourceConsistencyTest {
         val menuBlock = source.substringAfter("internal fun HomeOverflowPanel(")
             .substringBefore("@Composable\ninternal fun HomeSearchField")
         val slipBlock = source.substringAfter("private fun SongActionSlip(")
-            .substringBefore("@Composable\nprivate fun SongActionSlipFoldDecoration")
+            .substringBefore("@Composable\nprivate fun SongActionSlipDivider")
 
         assertTrue(source.contains("HomeOverflowPanel("))
         assertTrue(menuBlock.contains("SongActionSlip("))
         assertTrue(menuBlock.contains("TimelineActionTileGrid("))
         assertTrue(menuBlock.contains("categoryOptions()"))
-        assertTrue(source.contains("SongActionSlipFoldDecoration("))
         assertFalse(menuBlock.contains("DropdownMenu("))
         assertFalse(menuBlock.contains("DropdownMenuItem("))
-        assertTrue(slipBlock.contains("backgroundColor = MaterialTheme.colorScheme.surface"))
+        assertTrue(slipBlock.contains("backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh"))
         assertFalse(slipBlock.contains("backgroundColor = MaterialTheme.colorScheme.surface.copy"))
     }
 
