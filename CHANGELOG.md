@@ -2,7 +2,7 @@
 
 本文档记录拾光（Glimmer）各版本的主要变更。
 
-## [5.0.1] - 未发布
+## [5.0.1] - 2026-12-18
 
 - 桌面列表小组件与事件详情交互精修：
   - **桌面列表小组件去除行间细线**：移除 `v5.0.0` 新增的列表小组件行间分隔细线（[widget_countdown_content.xml](app/src/main/res/layout/widget_countdown_content.xml) 恢复 `@android:color/transparent`，删除日夜两份 `widget_list_divider.xml` 并补齐单测回归保护），桌面展示与设置页预览恢复干净留白。
