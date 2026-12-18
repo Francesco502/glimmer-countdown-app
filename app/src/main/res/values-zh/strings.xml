@@ -695,5 +695,16 @@
     <string name="widget_preview_backdrop_dark">深色壁纸</string>
     <string name="widget_config_reset_single_appearances">单事件小组件恢复跟随默认外观</string>
     <string name="widget_config_reset_single_appearances_confirm">将所有单事件小组件外观恢复为跟随默认，所选日子不受影响。</string>
+    <!-- v5.0 brand-theme -->
+    <string name="theme_preset_title">主题色系</string>
+    <string name="theme_preset_xuan">宣纸朱砂</string>
+    <string name="theme_preset_celadon">汝窑青瓷</string>
+    <string name="theme_preset_ink_bamboo">墨竹松烟</string>
+    <string name="theme_preset_soft_dynamic">壁纸柔色</string>
+    <string name="theme_preset_soft_dynamic_summary">采系统壁纸色相柔融宣纸</string>
+    <string name="calendar_week_start_title">周起始日</string>
+    <string name="calendar_week_start_system">跟随系统</string>
+    <string name="calendar_week_start_monday">周一</string>
+    <string name="calendar_week_start_sunday">周日</string>
 </resources>
 

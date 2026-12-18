@@ -20,7 +20,7 @@ fun rememberPressScale(
 ): Pair<Modifier, MutableInteractionSource> {
     val isPressed = interactionSource.collectIsPressedAsState().value
     val scale = animateFloatAsState(
-        targetValue = if (isPressed) scaleDown else 1f,
+        targetValue = if (isPressed) AnimationSpecs.responsiveScale(scaleDown) else 1f,
         animationSpec = AnimationSpecs.springButton,
         label = "pressScale"
     ).value

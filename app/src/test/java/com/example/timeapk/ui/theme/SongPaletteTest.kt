@@ -14,11 +14,20 @@ class SongPaletteTest {
         assertEquals(Color(0xFF242E2A), SongPalette.Ink)
         assertEquals(Color(0xFFA3462A), SongPalette.Seal)
         assertEquals(Color(0xFFE8EEE6), SongPalette.CeladonWash)
+        assertEquals(Color(0xFF8BB3B8), SongPalette.CeladonBright)
+        assertEquals(Color(0xFF3B6B58), SongPalette.BambooPrimary)
+        assertEquals(Color(0xFF8FC4AE), SongPalette.BambooOnDark)
+        assertEquals(Color(0xFFEEF3F0), SongPalette.CeladonPaper)
+        assertEquals(Color(0xFFF8FBF9), SongPalette.CeladonSurface)
+        assertEquals(Color(0xFFF2F4EE), SongPalette.BambooPaper)
+        assertEquals(Color(0xFFFBFBF7), SongPalette.BambooSurface)
         assertEquals(Color(0xFF1B2220), SongDarkBackground)
         assertEquals(Color(0xFF242E29), SongDarkSurface)
         assertEquals(Color(0xFF2E3833), SongDarkSurfaceVariant)
         assertEquals(Color(0xFFE29881), SongDarkPrimary)
         assertEquals(Color(0xFFEEECE3), SongDarkTextOnSurface)
+        assertEquals(Color(0xFFB3261E), SongLightError)
+        assertEquals(Color(0xFFFF8A80), SongDarkError)
     }
 
     @Test

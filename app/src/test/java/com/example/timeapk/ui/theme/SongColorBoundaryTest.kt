@@ -10,16 +10,17 @@ class SongColorBoundaryTest {
     fun recommendedPresetHexes_areLimitedToSongSemanticPalette() {
         assertEquals(
             listOf(
-                "#AF4E31",
-                "#86351C",
-                "#457080",
+                "#A3462A",
+                "#7D321B",
+                "#3E6675",
+                "#3B6B58",
                 "#5B8E79",
                 "#AC8F62",
-                "#F5F3ED",
-                "#FFFBF5",
-                "#EDE8DD",
-                "#1F1F1F",
-                "#6A6256"
+                "#F6F3EB",
+                "#FFFCF5",
+                "#ECEAE2",
+                "#242E2A",
+                "#59635D"
             ),
             SongColorBoundary.recommendedPresetHexes()
         )
@@ -27,7 +28,7 @@ class SongColorBoundaryTest {
 
     @Test
     fun classify_rejectsHighChromaColorsOutsideSongBoundary() {
-        assertTrue(SongColorBoundary.classify("#AF4E31").isRecommended)
+        assertTrue(SongColorBoundary.classify("#A3462A").isRecommended)
         assertFalse(SongColorBoundary.classify("#FF00FF").isRecommended)
     }
 }

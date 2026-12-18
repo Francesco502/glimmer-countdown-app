@@ -13,7 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.timeapk.LocalePreferenceMirror
-import com.example.timeapk.ui.theme.FONT_PRESET_NOTO_SERIF_SC
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import com.example.timeapk.ui.theme.sanitizeFontPreset
 import com.example.timeapk.update.AutomaticUpdateSettings
 import com.example.timeapk.update.UPDATE_POSTPONE_MS
@@ -72,6 +72,8 @@ private val HOME_NEAREST_BANNER_ENABLED = booleanPreferencesKey("home_nearest_ba
 private val HOME_REORDER_HINT_SEEN = booleanPreferencesKey("home_reorder_hint_seen")
 private val HOME_TIME_TOGGLE_HINT_SEEN = booleanPreferencesKey("home_time_toggle_hint_seen")
 private val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+private val THEME_PRESET = intPreferencesKey("theme_preset")
+private val CALENDAR_WEEK_START = intPreferencesKey("calendar_week_start")
 
 /** 旧版整数筛选（0 全部 / 1 生日 / 2 纪念日 / 3 其他）映射为分类 id；null 表示全部。 */
 internal fun resolveFilterCategoryId(storedId: String?, legacyFilterType: Int?): String? {
@@ -90,6 +92,22 @@ private const val APP_BASE_FONT_SCALE_MAX = 1.30f
 const val THEME_FOLLOW_SYSTEM = 0
 const val THEME_LIGHT = 1
 const val THEME_DARK = 2
+
+const val THEME_PRESET_XUAN = 0
+const val THEME_PRESET_CELADON = 1
+const val THEME_PRESET_INK_BAMBOO = 2
+const val THEME_PRESET_SOFT_DYNAMIC = 3
+
+const val CALENDAR_WEEK_START_SYSTEM = 0
+const val CALENDAR_WEEK_START_MONDAY = 1
+const val CALENDAR_WEEK_START_SUNDAY = 2
+
+internal fun resolveThemePreset(storedPreset: Int?, dynamicColorEnabled: Boolean?): Int {
+    if (storedPreset != null) {
+        return storedPreset.coerceIn(THEME_PRESET_XUAN, THEME_PRESET_SOFT_DYNAMIC)
+    }
+    return if (dynamicColorEnabled == true) THEME_PRESET_SOFT_DYNAMIC else THEME_PRESET_XUAN
+}
 
 const val LANG_ZH = 0
 const val LANG_EN = 1
@@ -204,6 +222,12 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.data.map { it[HOME_TIME_TOGGLE_HINT_SEEN] ?: false }
     val dynamicColorEnabledFlow: Flow<Boolean> =
         context.dataStore.data.map { it[DYNAMIC_COLOR_ENABLED] ?: false }
+    val themePresetFlow: Flow<Int> = context.dataStore.data.map {
+        resolveThemePreset(it[THEME_PRESET], it[DYNAMIC_COLOR_ENABLED])
+    }
+    val calendarWeekStartFlow: Flow<Int> = context.dataStore.data.map {
+        (it[CALENDAR_WEEK_START] ?: CALENDAR_WEEK_START_SYSTEM).coerceIn(0, 2)
+    }
 
     suspend fun setFilterCategoryId(id: String?) {
         context.dataStore.edit { it[FILTER_CATEGORY_ID] = id.orEmpty() }
@@ -222,7 +246,27 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setDynamicColorEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[DYNAMIC_COLOR_ENABLED] = enabled }
+        context.dataStore.edit { prefs ->
+            prefs[DYNAMIC_COLOR_ENABLED] = enabled
+            val currentPreset = prefs[THEME_PRESET]
+            if (enabled) {
+                prefs[THEME_PRESET] = THEME_PRESET_SOFT_DYNAMIC
+            } else if (currentPreset == THEME_PRESET_SOFT_DYNAMIC) {
+                prefs[THEME_PRESET] = THEME_PRESET_XUAN
+            }
+        }
+    }
+
+    suspend fun setThemePreset(preset: Int) {
+        val sanitized = preset.coerceIn(THEME_PRESET_XUAN, THEME_PRESET_SOFT_DYNAMIC)
+        context.dataStore.edit { prefs ->
+            prefs[THEME_PRESET] = sanitized
+            prefs[DYNAMIC_COLOR_ENABLED] = (sanitized == THEME_PRESET_SOFT_DYNAMIC)
+        }
+    }
+
+    suspend fun setCalendarWeekStart(mode: Int) {
+        context.dataStore.edit { it[CALENDAR_WEEK_START] = mode.coerceIn(0, 2) }
     }
     val sortTypeFlow: Flow<Int> = context.dataStore.data.map { prefs ->
         resolveHomeSortPreference(
@@ -235,7 +279,7 @@ class UserPreferencesRepository(private val context: Context) {
     val homeDisplayModeFlow: Flow<Int> = context.dataStore.data.map { (it[HOME_DISPLAY_MODE] ?: 0).coerceIn(0, 2) }
     val homeDensityModeFlow: Flow<Int> = context.dataStore.data.map { it[HOME_DENSITY_MODE] ?: 1 }
     val fontPresetFlow: Flow<Int> = context.dataStore.data.map {
-        sanitizeFontPreset(it[FONT_PRESET] ?: FONT_PRESET_NOTO_SERIF_SC)
+        sanitizeFontPreset(it[FONT_PRESET] ?: DEFAULT_FONT_PRESET)
     }
     val appBaseFontScaleFlow: Flow<Float> = context.dataStore.data.map {
         sanitizeAppBaseFontScale(it[APP_BASE_FONT_SCALE] ?: 1f)

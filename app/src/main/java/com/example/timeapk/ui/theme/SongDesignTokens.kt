@@ -42,10 +42,9 @@ object SongDesignTokens {
     const val MotionNormalMs = 220
     const val MotionSlowMs = 300
 
-    // 4.3.2 纸笺 / 账页 / 历书层级令牌。
-    /** 纸纹透明度：0.02 在浅色纸面上几乎不可见，0.035 才能读出纸张质感。 */
-    const val PaperTextureAlpha = 0.035f
-    const val PaperTextureAlphaDark = 0.024f
+    // 4.3.2 纸笺 / 账页 / 历书层级令牌（v2.0 细棉纸纹柔化）。
+    const val PaperTextureAlpha = 0.028f
+    const val PaperTextureAlphaDark = 0.022f
 
     /** 墨线宽度：列表分隔线与月历行栏线共用。 */
     const val RuleLineWidth = 0.36f
@@ -82,7 +81,14 @@ object SongPalette {
     val SealOnDark = Color(0xFFE29881)
     val Celadon = Color(0xFF3E6675)
     val CeladonOnDark = Color(0xFF9ABFC5)
+    val CeladonBright = Color(0xFF8BB3B8)
     val CeladonWash = Color(0xFFE8EEE6)
+    val CeladonPaper = Color(0xFFEEF3F0)
+    val CeladonSurface = Color(0xFFF8FBF9)
+    val BambooPrimary = Color(0xFF3B6B58)
+    val BambooOnDark = Color(0xFF8FC4AE)
+    val BambooPaper = Color(0xFFF2F4EE)
+    val BambooSurface = Color(0xFFFBFBF7)
     val Jade = Color(0xFF5B8E79)
     val Gold = Color(0xFFAC8F62)
     val DarkPaper = Color(0xFF242E29)

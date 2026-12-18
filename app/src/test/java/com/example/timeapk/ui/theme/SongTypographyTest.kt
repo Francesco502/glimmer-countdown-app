@@ -31,16 +31,36 @@ class SongTypographyTest {
     }
 
     @Test
-    fun songThinSerifPreset_usesNonNegativeLetterSpacingForDisplayText() {
+    fun songTypographyV2_usesOpticalTrackingAndTabularNumerals() {
         val typography = typographyForFontPreset(preset = FONT_PRESET_NOTO_SERIF_SC, baseScale = 1f)
 
-        assertTrue(typography.displayLarge.letterSpacing.value >= 0f)
-        assertTrue(typography.displayMedium.letterSpacing.value >= 0f)
-        assertTrue(typography.displaySmall.letterSpacing.value >= 0f)
+        assertEquals(-0.5f, typography.displayLarge.letterSpacing.value, 0.001f)
+        assertEquals(-0.5f, typography.displayMedium.letterSpacing.value, 0.001f)
+        assertEquals(-0.5f, typography.displaySmall.letterSpacing.value, 0.001f)
+        assertEquals(0.2f, typography.headlineLarge.letterSpacing.value, 0.001f)
+        assertEquals(0.2f, typography.titleSmall.letterSpacing.value, 0.001f)
+        assertEquals(0.4f, typography.labelMedium.letterSpacing.value, 0.001f)
+        assertEquals(0.4f, typography.labelSmall.letterSpacing.value, 0.001f)
+
+        assertEquals(28f, typography.headlineLarge.fontSize.value, 0.001f)
+        assertEquals(24f, typography.headlineMedium.fontSize.value, 0.001f)
+        assertEquals(21f, typography.headlineSmall.fontSize.value, 0.001f)
+        assertEquals(20f, typography.titleLarge.fontSize.value, 0.001f)
+        assertEquals(17f, typography.titleMedium.fontSize.value, 0.001f)
+        assertEquals(15f, typography.titleSmall.fontSize.value, 0.001f)
+
         assertEquals(FontWeight(220), typography.displayLarge.fontWeight)
         assertEquals(FontWeight.Normal, typography.bodyLarge.fontWeight)
         assertEquals("tnum", typography.displayLarge.fontFeatureSettings)
         assertEquals("tnum", typography.displaySmall.fontFeatureSettings)
+        assertEquals("tnum", typography.titleSmall.fontFeatureSettings)
+        assertEquals("tnum", typography.bodyMedium.fontFeatureSettings)
+        assertEquals("tnum", typography.bodySmall.fontFeatureSettings)
+        assertEquals("tnum", typography.labelMedium.fontFeatureSettings)
+
+        assertEquals(FONT_PRESET_SONG_TITLE_SANS_BODY, DEFAULT_FONT_PRESET)
+        assertEquals(DEFAULT_FONT_PRESET, FontPresetValues.first())
+        assertEquals(DEFAULT_FONT_PRESET, sanitizeFontPreset(-99))
     }
 
     @Test

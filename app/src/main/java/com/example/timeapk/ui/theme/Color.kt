@@ -2,7 +2,7 @@
 
 import androidx.compose.ui.graphics.Color
 
-// Song-style palette (Song Family Baseline v1.0)
+// Song-style palette (Song Family Baseline v2.0)
 val SongLightBackground = Color(0xFFF6F3EB)
 val SongLightSurface = SongPalette.PaperWarm
 val SongLightSurfaceVariant = Color(0xFFECEAE2)
@@ -13,7 +13,7 @@ val SongLightTextOnBG = Color(0xFF242E2A)
 val SongLightTextOnSurface = Color(0xFF242E2A)
 /** 次要文字：与主文字拉开层级，对纸色背景对比度 ≥ 4.5:1。 */
 val SongLightTextSecondary = Color(0xFF59635D)
-val SongLightError = Color(0xFFA53B3B)
+val SongLightError = Color(0xFFB3261E)
 val SongLightOnError = Color.White
 
 val SongDarkBackground = Color(0xFF1B2220)
@@ -26,5 +26,5 @@ val SongDarkTertiary = Color(0xFFA3462A)
 val SongDarkTextOnBG = Color(0xFFEEECE3)
 val SongDarkTextOnSurface = Color(0xFFEEECE3)
 val SongDarkTextSecondary = Color(0xFFBAC7BD)
-val SongDarkError = Color(0xFFFFB4AB)
+val SongDarkError = Color(0xFFFF8A80)
 val SongDarkOnError = Color(0xFF1B2220)

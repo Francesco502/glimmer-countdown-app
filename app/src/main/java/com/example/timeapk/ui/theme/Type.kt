@@ -84,7 +84,7 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = opticalDisplayFontWeight(34f * scale, sanitizedPreset),
             fontSize = scaleSp(34, scale),
             lineHeight = scaleSp(42, scale),
-            letterSpacing = 0.sp,
+            letterSpacing = (-0.5).sp,
             fontFeatureSettings = "tnum"
         ),
         displayMedium = TextStyle(
@@ -92,7 +92,7 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = if (isDisplaySerif) displayWeight else opticalDisplayFontWeight(30f * scale, sanitizedPreset),
             fontSize = scaleSp(30, scale),
             lineHeight = scaleSp(38, scale),
-            letterSpacing = 0.sp,
+            letterSpacing = (-0.5).sp,
             fontFeatureSettings = "tnum"
         ),
         displaySmall = TextStyle(
@@ -100,7 +100,7 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = opticalDisplayFontWeight(26f * scale, sanitizedPreset),
             fontSize = scaleSp(26, scale),
             lineHeight = scaleSp(34, scale),
-            letterSpacing = 0.sp,
+            letterSpacing = (-0.5).sp,
             fontFeatureSettings = "tnum"
         ),
         headlineLarge = TextStyle(
@@ -108,42 +108,43 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = titleWeight,
             fontSize = scaleSp(28, scale),
             lineHeight = scaleSp(36, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.2.sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = titleWeight,
             fontSize = scaleSp(24, scale),
             lineHeight = scaleSp(32, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.2.sp
         ),
         headlineSmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = titleWeight,
-            fontSize = scaleSp(20, scale),
+            fontSize = scaleSp(21, scale),
             lineHeight = scaleSp(28, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.2.sp
         ),
         titleLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = titleWeight,
-            fontSize = scaleSp(22, scale),
-            lineHeight = scaleSp(30, scale),
-            letterSpacing = 0.sp
+            fontSize = scaleSp(20, scale),
+            lineHeight = scaleSp(28, scale),
+            letterSpacing = 0.2.sp
         ),
         titleMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = titleWeight,
-            fontSize = scaleSp(18, scale),
-            lineHeight = scaleSp(26, scale),
-            letterSpacing = 0.sp
+            fontSize = scaleSp(17, scale),
+            lineHeight = scaleSp(24, scale),
+            letterSpacing = 0.2.sp
         ),
         titleSmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = titleWeight,
-            fontSize = scaleSp(16, scale),
-            lineHeight = scaleSp(24, scale),
-            letterSpacing = 0.sp
+            fontSize = scaleSp(15, scale),
+            lineHeight = scaleSp(22, scale),
+            letterSpacing = 0.2.sp,
+            fontFeatureSettings = "tnum"
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
@@ -157,14 +158,16 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = bodyWeight,
             fontSize = scaleSp(14, scale),
             lineHeight = scaleSp(22, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+            fontFeatureSettings = "tnum"
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = bodyWeight,
             fontSize = scaleSp(13, scale),
             lineHeight = scaleSp(18, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+            fontFeatureSettings = "tnum"
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,
@@ -178,14 +181,15 @@ fun typographyForFontPreset(preset: Int, baseScale: Float = 1f): Typography {
             fontWeight = labelWeight,
             fontSize = scaleSp(12, scale),
             lineHeight = scaleSp(16, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.4.sp,
+            fontFeatureSettings = "tnum"
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = labelWeight,
             fontSize = scaleSp(11, scale),
             lineHeight = scaleSp(16, scale),
-            letterSpacing = 0.sp
+            letterSpacing = 0.4.sp
         )
     )
 }

@@ -55,11 +55,11 @@ internal fun OpticalSingleLineCountdown(
     color: Color,
     modifier: Modifier = Modifier,
     minFontSizeSp: Float = 12f,
-    unitColor: Color = color,
+    unitColor: Color = color.copy(alpha = 0.72f),
     fontPreset: Int = LocalFontPreset.current,
     textAlign: TextAlign = TextAlign.End,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.End,
-    gap: Dp = 3.dp
+    gap: Dp = 4.dp
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current

@@ -2,10 +2,10 @@ package com.example.timeapk.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -15,11 +15,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.core.view.WindowCompat
+import com.example.timeapk.data.THEME_PRESET_CELADON
+import com.example.timeapk.data.THEME_PRESET_INK_BAMBOO
+import com.example.timeapk.data.THEME_PRESET_SOFT_DYNAMIC
+import com.example.timeapk.data.THEME_PRESET_XUAN
 import com.example.timeapk.ui.utils.findActivity
 
 private val DarkColorScheme = darkColorScheme(
@@ -58,6 +64,116 @@ private val LightColorScheme = lightColorScheme(
     outline = SongLightTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
 )
 
+private val CeladonLightColorScheme = lightColorScheme(
+    primary = SongPalette.Celadon,
+    secondary = SongPalette.Jade,
+    tertiary = SongPalette.Seal,
+    background = SongPalette.CeladonPaper,
+    surface = SongPalette.CeladonSurface,
+    surfaceVariant = Color(0xFFE1EAE5),
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onTertiary = Color.White,
+    onBackground = SongLightTextOnBG,
+    onSurface = SongLightTextOnSurface,
+    onSurfaceVariant = SongLightTextSecondary,
+    error = SongLightError,
+    onError = SongLightOnError,
+    outline = SongLightTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+)
+
+private val CeladonDarkColorScheme = darkColorScheme(
+    primary = SongPalette.CeladonBright,
+    secondary = SongPalette.BambooOnDark,
+    tertiary = SongPalette.SealOnDark,
+    background = Color(0xFF17201E),
+    surface = Color(0xFF1F2A27),
+    surfaceVariant = Color(0xFF283632),
+    onPrimary = Color(0xFF132224),
+    onSecondary = Color(0xFF14241D),
+    onTertiary = Color(0xFF241714),
+    onBackground = SongDarkTextOnBG,
+    onSurface = SongDarkTextOnSurface,
+    onSurfaceVariant = SongDarkTextSecondary,
+    error = SongDarkError,
+    onError = SongDarkOnError,
+    outline = SongDarkTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+)
+
+private val InkBambooLightColorScheme = lightColorScheme(
+    primary = SongPalette.BambooPrimary,
+    secondary = SongPalette.Celadon,
+    tertiary = SongPalette.Gold,
+    background = SongPalette.BambooPaper,
+    surface = SongPalette.BambooSurface,
+    surfaceVariant = Color(0xFFE4E9DF),
+    onPrimary = Color.White,
+    onSecondary = Color.White,
+    onTertiary = Color.White,
+    onBackground = SongLightTextOnBG,
+    onSurface = SongLightTextOnSurface,
+    onSurfaceVariant = SongLightTextSecondary,
+    error = SongLightError,
+    onError = SongLightOnError,
+    outline = SongLightTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+)
+
+private val InkBambooDarkColorScheme = darkColorScheme(
+    primary = SongPalette.BambooOnDark,
+    secondary = SongPalette.CeladonBright,
+    tertiary = SongPalette.Gold,
+    background = Color(0xFF181F1B),
+    surface = Color(0xFF202924),
+    surfaceVariant = Color(0xFF2A352F),
+    onPrimary = Color(0xFF13231C),
+    onSecondary = Color(0xFF132224),
+    onTertiary = Color(0xFF1B1914),
+    onBackground = SongDarkTextOnBG,
+    onSurface = SongDarkTextOnSurface,
+    onSurfaceVariant = SongDarkTextSecondary,
+    error = SongDarkError,
+    onError = SongDarkOnError,
+    outline = SongDarkTextOnBG.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+)
+
+private fun withThreeTierDepth(scheme: ColorScheme, dark: Boolean): ColorScheme {
+    val surface = scheme.surface
+    val background = scheme.background
+    val variant = scheme.surfaceVariant
+    return if (dark) {
+        scheme.copy(
+            surfaceContainerLowest = lerp(background, surface, 0.45f),
+            surfaceContainerLow = lerp(background, surface, 0.85f),
+            surfaceContainer = surface,
+            surfaceContainerHigh = lerp(surface, variant, 0.55f),
+            surfaceContainerHighest = variant,
+            surfaceBright = variant,
+            surfaceDim = background,
+            surfaceTint = Color.Transparent
+        )
+    } else {
+        scheme.copy(
+            surfaceContainerLowest = surface,
+            surfaceContainerLow = lerp(surface, background, 0.35f),
+            surfaceContainer = lerp(surface, background, 0.65f),
+            surfaceContainerHigh = lerp(background, variant, 0.55f),
+            surfaceContainerHighest = variant,
+            surfaceBright = surface,
+            surfaceDim = lerp(background, variant, 0.45f),
+            surfaceTint = Color.Transparent
+        )
+    }
+}
+
+private fun presetColorScheme(themePreset: Int, dark: Boolean): ColorScheme {
+    val base = when (themePreset) {
+        THEME_PRESET_CELADON -> if (dark) CeladonDarkColorScheme else CeladonLightColorScheme
+        THEME_PRESET_INK_BAMBOO -> if (dark) InkBambooDarkColorScheme else InkBambooLightColorScheme
+        else -> if (dark) DarkColorScheme else LightColorScheme
+    }
+    return withThreeTierDepth(base, dark)
+}
+
 private fun parseHexOrNull(hex: String?): Color? {
     val normalized = normalizeOpaqueThemeHex(hex) ?: return null
     return Color(normalized.toColorInt())
@@ -70,17 +186,39 @@ private fun parseCustomColor(hex: String?, dark: Boolean, role: CustomColorRole)
     return Color(0xFF000000.toInt() or adaptCustomColorForDark(rgb, role))
 }
 
-/** 动态取色：取壁纸配色的色相，保留宋韵的纸纹、字体与圆角。 */
+/** 柔化动态取色：提取壁纸色相，与宋韵宣纸底面及墨色系统融合，避免高饱和粉紫溢出。 */
 @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
 private fun songDynamicColorScheme(
     context: android.content.Context,
     dark: Boolean
-): androidx.compose.material3.ColorScheme {
+): ColorScheme {
     val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    return dynamic.copy(
-        surfaceVariant = dynamic.surfaceContainerHigh,
-        outline = dynamic.onBackground.copy(alpha = SongDesignTokens.BorderAlphaSoft)
+    val base = if (dark) DarkColorScheme else LightColorScheme
+    val paperTintStrength = if (dark) 0.10f else 0.08f
+    val accentSoftness = 0.18f
+
+    val blendedBackground = lerp(base.background, dynamic.primary, paperTintStrength)
+    val blendedSurface = lerp(base.surface, dynamic.primary, paperTintStrength * 0.7f)
+    val blendedSurfaceVariant = lerp(base.surfaceVariant, dynamic.secondary, paperTintStrength * 1.25f)
+
+    val softenedPrimary = lerp(dynamic.primary, base.primary, accentSoftness)
+    val softenedSecondary = lerp(dynamic.secondary, base.secondary, accentSoftness)
+    val softenedTertiary = lerp(dynamic.tertiary, base.tertiary, accentSoftness)
+
+    val preferredOnAccent = if (dark) SongDarkOnPrimary else Color.White
+    val softened = base.copy(
+        primary = softenedPrimary,
+        onPrimary = ColorContrastGuardrail.ensureReadableText(preferredOnAccent, softenedPrimary),
+        secondary = softenedSecondary,
+        onSecondary = ColorContrastGuardrail.ensureReadableText(preferredOnAccent, softenedSecondary),
+        tertiary = softenedTertiary,
+        onTertiary = ColorContrastGuardrail.ensureReadableText(preferredOnAccent, softenedTertiary),
+        background = blendedBackground,
+        surface = blendedSurface,
+        surfaceVariant = blendedSurfaceVariant,
+        outline = base.onBackground.copy(alpha = SongDesignTokens.BorderAlphaSoft)
     )
+    return withThreeTierDepth(softened, dark)
 }
 
 @Suppress("DEPRECATION")
@@ -109,6 +247,7 @@ fun TimeAPKTheme(
     themeMode: Int = 0,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    themePreset: Int = THEME_PRESET_XUAN,
     fontPreset: Int = 0,
     baseFontScale: Float = 1f,
     customBackgroundHex: String? = null,
@@ -125,7 +264,8 @@ fun TimeAPKTheme(
         else -> darkTheme
     }
 
-    val useDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val useDynamicColor = (themePreset == THEME_PRESET_SOFT_DYNAMIC || dynamicColor) &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val context = LocalContext.current
     val dynamicScheme = if (useDynamicColor) {
         remember(context, resolvedDark) { songDynamicColorScheme(context, resolvedDark) }
@@ -134,17 +274,14 @@ fun TimeAPKTheme(
     }
     val colorScheme = remember(
         dynamicScheme,
+        themePreset,
         resolvedDark,
         customBackgroundHex,
         customSurfaceHex,
         customPrimaryHex,
         customOnBackgroundHex
     ) {
-        var scheme = when {
-            dynamicScheme != null -> dynamicScheme
-            resolvedDark -> DarkColorScheme
-            else -> LightColorScheme
-        }
+        var scheme = dynamicScheme ?: presetColorScheme(themePreset, resolvedDark)
 
         // 动态取色开启时自定义颜色不生效（设置页有说明）。
         if (dynamicScheme == null) {
@@ -165,18 +302,7 @@ fun TimeAPKTheme(
                     outline = it.copy(alpha = SongDesignTokens.BorderAlphaSoft)
                 )
             }
-            // Menus, sheets and dialogs read surfaceContainer*; keep them on paper instead of M3 baseline lilac.
-            val paper = scheme.surface
-            scheme = scheme.copy(
-                surfaceContainerLowest = paper,
-                surfaceContainerLow = paper,
-                surfaceContainer = paper,
-                surfaceContainerHigh = paper,
-                surfaceContainerHighest = scheme.surfaceVariant,
-                surfaceBright = paper,
-                surfaceDim = scheme.background,
-                surfaceTint = Color.Transparent
-            )
+            scheme = withThreeTierDepth(scheme, resolvedDark)
         }
         scheme
     }

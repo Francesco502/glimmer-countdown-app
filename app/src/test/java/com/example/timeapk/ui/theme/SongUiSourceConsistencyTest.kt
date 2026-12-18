@@ -85,9 +85,9 @@ class SongUiSourceConsistencyTest {
         assertFalse(monthBlock.contains("SongPaperSurface("))
         val cell = componentSource.substringAfter("fun SongCalendarCell(")
         assertTrue(cell.contains("if (today) {\n            SongSeal("))
-        assertTrue(cell.contains("if (selected) {\n                InkRuleLine("))
+        assertTrue(cell.contains("colors.onBackground.copy(alpha = 0.09f)"))
         assertTrue(cell.contains("CalendarCellMinHeight.dp"))
-        assertFalse(cell.contains(".border("))
+        assertTrue(cell.contains("10.5.sp"))
     }
 
     @Test
@@ -334,8 +334,8 @@ class SongUiSourceConsistencyTest {
 
         assertTrue(componentSource.contains("fun SongPaperTextureOverlay("))
         assertTrue(componentSource.contains("paperTextureAlpha"))
-        assertTrue(componentSource.contains("crackColor"))
-        assertTrue(componentSource.contains("shortFiberColor"))
+        assertTrue(componentSource.contains("ImageShader"))
+        assertTrue(componentSource.contains("TileMode.Repeated"))
         assertTrue(motionSource.contains("DurationHandscrollMs"))
         assertTrue(motionSource.contains("handscrollTween"))
         assertTrue(motionSource.contains("mistDissolveTween"))

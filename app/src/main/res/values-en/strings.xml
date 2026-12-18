@@ -758,5 +758,16 @@
     <string name="widget_preview_backdrop_dark">Dark wallpaper</string>
     <string name="widget_config_reset_single_appearances">Reset single-event widgets to default appearance</string>
     <string name="widget_config_reset_single_appearances_confirm">All single-event widgets will follow the default appearance while keeping their selected events.</string>
+    <!-- v5.0 brand-theme -->
+    <string name="theme_preset_title">Theme palette</string>
+    <string name="theme_preset_xuan">Xuan Paper</string>
+    <string name="theme_preset_celadon">Ru Celadon</string>
+    <string name="theme_preset_ink_bamboo">Ink Bamboo</string>
+    <string name="theme_preset_soft_dynamic">Soft Dynamic</string>
+    <string name="theme_preset_soft_dynamic_summary">Blends wallpaper hues softly onto warm Song paper</string>
+    <string name="calendar_week_start_title">First day of week</string>
+    <string name="calendar_week_start_system">Follow system</string>
+    <string name="calendar_week_start_monday">Monday</string>
+    <string name="calendar_week_start_sunday">Sunday</string>
 </resources>
 

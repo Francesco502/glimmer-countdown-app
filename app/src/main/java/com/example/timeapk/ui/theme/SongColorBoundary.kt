@@ -7,16 +7,17 @@ data class SongColorClassification(
 
 object SongColorBoundary {
     private val recommendedHexes = listOf(
-        "#AF4E31",
-        "#86351C",
-        "#457080",
+        "#A3462A",
+        "#7D321B",
+        "#3E6675",
+        "#3B6B58",
         "#5B8E79",
         "#AC8F62",
-        "#F5F3ED",
-        "#FFFBF5",
-        "#EDE8DD",
-        "#1F1F1F",
-        "#6A6256"
+        "#F6F3EB",
+        "#FFFCF5",
+        "#ECEAE2",
+        "#242E2A",
+        "#59635D"
     )
 
     fun recommendedPresetHexes(): List<String> = recommendedHexes

@@ -69,7 +69,7 @@ fun SongSwitchVisual(checked: Boolean, modifier: Modifier = Modifier, enabled: B
             modifier = Modifier
                 .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                 .size(ThumbSize)
-                .background(thumbColor, RoundedCornerShape(3.dp))
+                .background(thumbColor, RoundedCornerShape(SongDesignTokens.RadiusXs.dp))
         )
     }
 }

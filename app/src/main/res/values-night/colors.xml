@@ -2,8 +2,8 @@
 <resources>
     <!-- 深色启动页背景：与深色纸色一致，避免冷启动白闪 -->
     <color name="logo_background">#1B2220</color>
-    <color name="logo_ink">#ECEBE5</color>
-    <color name="logo_celadon">#95B6B0</color>
+    <color name="logo_ink">#EEECE3</color>
+    <color name="logo_celadon">#8BB3B8</color>
     <color name="widget_surface_color">#FF242E29</color>
     <color name="widget_surface_highlight_color">#00FFFFFF</color>
     <color name="widget_surface_highlight_fade_color">#00FFFFFF</color>

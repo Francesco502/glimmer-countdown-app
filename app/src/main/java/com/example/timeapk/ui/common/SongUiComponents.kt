@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +53,8 @@ fun SongSectionHeader(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() }
         )
         if (!summary.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(3.dp))
@@ -82,12 +84,17 @@ fun SongReminderStatusStrip(
         ReminderStatusLevel.Error -> MaterialTheme.colorScheme.error
         ReminderStatusLevel.Off -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val containerColor = if (status.level == ReminderStatusLevel.Off) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        accent.copy(alpha = 0.08f)
+    }
     val largeTextLayout = useLargeTextLayout(LocalDensity.current.fontScale)
     val containerModifier = modifier
         .fillMaxWidth()
         .background(
-            color = accent.copy(alpha = 0.08f),
-            shape = RoundedCornerShape(3.dp)
+            color = containerColor,
+            shape = RoundedCornerShape(SongDesignTokens.RadiusSm.dp)
         )
         .padding(horizontal = 12.dp, vertical = 10.dp)
 
@@ -276,7 +283,7 @@ fun SongBottomActionBar(
         } else {
             null
         },
-        shape = RoundedCornerShape(3.dp),
+        shape = RoundedCornerShape(SongDesignTokens.RadiusSm.dp),
         shadowElevation = 0.dp
     ) {
         Row(
@@ -330,7 +337,7 @@ fun SongMiniPreviewSurface(
     Surface(
         modifier = modifier
             .semantics { this.contentDescription = contentDescription },
-        shape = RoundedCornerShape(3.dp),
+        shape = RoundedCornerShape(SongDesignTokens.RadiusSm.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             SongDesignTokens.BorderWidth.dp,
