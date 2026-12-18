@@ -138,7 +138,7 @@ internal object AppShortcutManager {
             .setRank(rank)
             .setShortLabel(shortLabel)
             .setLongLabel(fullLabel)
-            .setIcon(Icon.createWithResource(app, R.drawable.ic_launcher))
+            .setIcon(Icon.createWithResource(app, R.drawable.ic_shortcut_event))
             .setIntent(Intent(Intent.ACTION_VIEW).setComponent(component).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("open_event_id", id)

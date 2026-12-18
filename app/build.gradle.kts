@@ -112,8 +112,8 @@ android {
         applicationId = "com.example.timeapk"
         minSdk = 26
         targetSdk = 36
-        versionCode = versionCodeOverride ?: 39
-        versionName = versionNameOverride ?: "4.3.9"
+        versionCode = versionCodeOverride ?: 40
+        versionName = versionNameOverride ?: "5.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -190,7 +190,7 @@ android {
 }
 
 // Rename the direct release APK to the glimmer-countdown-x-y style.
-val versionNameForApk = versionNameOverride ?: "4.3.9"
+val versionNameForApk = versionNameOverride ?: "5.0.0"
 val apkBaseName = "glimmer-countdown-${versionNameForApk.replace(".", "-")}"
 val directReleaseDir = layout.buildDirectory.dir("outputs/apk/direct/release")
 
@@ -239,6 +239,7 @@ dependencies {    implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.window:window:1.4.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // lifecycle 2.10 and room-testing 2.8.5 must agree on one serialization runtime in both the
     // app and the instrumentation APK; app runtime wins under AGP consistent resolution.

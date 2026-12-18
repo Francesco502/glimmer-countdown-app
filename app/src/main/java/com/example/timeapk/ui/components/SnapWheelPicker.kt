@@ -17,18 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +35,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.ui.theme.AnimationSpecs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -90,6 +89,44 @@ internal fun shouldSyncToSelectedItem(
 internal fun wheelTargetIndex(progress: Float, itemCount: Int): Int? {
     if (itemCount <= 0 || !progress.isFinite()) return null
     return progress.roundToInt().coerceIn(0, itemCount - 1)
+}
+
+internal data class WheelOpticalStyle(
+    val alpha: Float,
+    val scale: Float
+)
+
+internal fun wheelOpticalStyleForDistance(
+    distancePx: Float,
+    maxDistancePx: Float
+): WheelOpticalStyle {
+    val normalized = (abs(distancePx) / maxDistancePx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val alpha = 1f - (1f - 0.32f) * normalized
+    val scale = 1f - (1f - 0.90f) * normalized
+    return WheelOpticalStyle(alpha = alpha, scale = scale)
+}
+
+internal class WheelTickState {
+    private var initialized = false
+    private var lastTrackedIndex = -1
+
+    fun onVisibleIndex(itemIndex: Int): Boolean {
+        if (!initialized) {
+            initialized = true
+            lastTrackedIndex = itemIndex
+            return false
+        }
+        if (itemIndex != lastTrackedIndex) {
+            lastTrackedIndex = itemIndex
+            return true
+        }
+        return false
+    }
+
+    fun reset() {
+        initialized = false
+        lastTrackedIndex = -1
+    }
 }
 
 private fun centeredVisibleItemIndex(listState: LazyListState): Int? {
@@ -203,21 +240,32 @@ fun <T> SnapWheelPicker(
                     contentAlignment = Alignment.Center
                 ) {
                     if (itemIndex in items.indices) {
-                        val alpha by remember {
+                        val opticalStyle by remember(index, itemHeightPx, paddingCount) {
                             derivedStateOf {
-                                val centerIndex = state.firstVisibleItemIndex + paddingCount
-                                val distance = kotlin.math.abs(centerIndex - index)
-                                when (distance) {
-                                    0 -> 1f
-                                    1 -> 0.6f
-                                    else -> 0.3f
+                                val layoutInfo = state.layoutInfo
+                                val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                                if (itemInfo == null) {
+                                    WheelOpticalStyle(alpha = 0.32f, scale = 0.90f)
+                                } else {
+                                    val viewportCenter =
+                                        (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+                                    val itemCenter = itemInfo.offset + itemInfo.size / 2f
+                                    val maxDistance = (itemHeightPx * paddingCount).coerceAtLeast(1f)
+                                    wheelOpticalStyleForDistance(
+                                        distancePx = abs(itemCenter - viewportCenter),
+                                        maxDistancePx = maxDistance
+                                    )
                                 }
                             }
                         }
                         Text(
                             text = itemLabel(items[itemIndex]),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = opticalStyle.alpha),
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = opticalStyle.scale
+                                scaleY = opticalStyle.scale
+                            }
                         )
                     }
                 }
@@ -258,36 +306,38 @@ private fun <T> WheelSelectionEffect(
     onItemSelected: (T) -> Unit,
     onScrollStateChanged: (Boolean) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    var lastSelectedIndex by remember { mutableIntStateOf(-1) }
+    val haptics = rememberSongHaptics()
 
     LaunchedEffect(listState, items, enabled) {
         if (!enabled) return@LaunchedEffect
+        val tickState = WheelTickState()
         snapshotFlow {
             listState.isScrollInProgress to centeredVisibleItemIndex(listState)
         }
             .distinctUntilChanged()
             .collectLatest { (isScrolling, visibleIndex) ->
                 if (items.isEmpty()) {
+                    tickState.reset()
                     onScrollStateChanged(false)
                     return@collectLatest
+                }
+                val itemIndex = visibleIndex?.let {
+                    itemIndexFromVisibleIndex(
+                        visibleIndex = it,
+                        paddingCount = paddingCount,
+                        itemCount = items.size
+                    )
+                }
+                if (itemIndex != null && tickState.onVisibleIndex(itemIndex)) {
+                    haptics.wheelTick()
                 }
                 if (isScrolling) {
                     onScrollStateChanged(true)
                     return@collectLatest
                 }
-                val safeIndex = visibleIndex ?: run {
+                if (itemIndex == null) {
                     onScrollStateChanged(false)
                     return@collectLatest
-                }
-                val itemIndex = itemIndexFromVisibleIndex(
-                    visibleIndex = safeIndex,
-                    paddingCount = paddingCount,
-                    itemCount = items.size
-                )
-                if (itemIndex != lastSelectedIndex) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    lastSelectedIndex = itemIndex
                 }
                 onItemSelected(items[itemIndex])
                 onScrollStateChanged(false)

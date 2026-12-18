@@ -349,7 +349,7 @@
     <string name="settings_reduce_motion_title">减弱动效</string>
     <string name="settings_reduce_motion_summary"></string>
     <string name="settings_song_sound_title">操作音效</string>
-    <string name="settings_song_sound_summary"></string>
+    <string name="settings_song_sound_summary">为按键、翻页与落印添加轻柔器物微声</string>
     <string name="ganzhi_year_format">岁次%1$s</string>
     <string name="calendar_month_title_pattern">yyyy年MM月</string>
     <string name="calendar_selected_date_pattern">yyyy年M月d日</string>
@@ -695,5 +695,11 @@
     <string name="widget_preview_backdrop_dark">深色壁纸</string>
     <string name="widget_config_reset_single_appearances">单事件小组件恢复跟随默认外观</string>
     <string name="widget_config_reset_single_appearances_confirm">将所有单事件小组件外观恢复为跟随默认，所选日子不受影响。</string>
+    <!-- v5.0 sound-haptics-system -->
+    <string name="notification_channel_desc">倒计时到期与提前提醒通知</string>
+    <string name="milestone_notification_channel_desc">百日、千日与周年纪念节点提醒通知</string>
+    <string name="notification_action_snooze_1h">延后 1 小时</string>
+    <string name="notification_action_share">分享</string>
+    <string name="notification_action_archive">归档</string>
 </resources>
 

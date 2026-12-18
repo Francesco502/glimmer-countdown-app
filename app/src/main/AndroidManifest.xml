@@ -26,7 +26,6 @@
         tools:targetApi="33">
         <activity
             android:name=".MainActivity"
-            android:clearTaskOnLaunch="true"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.TimeAPK">
@@ -35,6 +34,16 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="glimmer"
+                    android:host="event" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -42,7 +51,8 @@
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
-            android:theme="@style/Theme.TimeAPK.WidgetConfig">
+            android:theme="@style/Theme.TimeAPK.WidgetConfig"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -50,7 +60,8 @@
         <activity
             android:name=".widget.SingleEventWidgetConfigActivity"
             android:exported="true"
-            android:theme="@style/Theme.TimeAPK.WidgetConfig">
+            android:theme="@style/Theme.TimeAPK.WidgetConfig"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -108,6 +119,9 @@
         <receiver
             android:name=".notifications.ExactReminderAlarmReceiver"
             android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".notifications.ReminderNotificationActionReceiver"
             android:exported="false" />
         <service
             android:name=".widget.CountdownWidgetService"
