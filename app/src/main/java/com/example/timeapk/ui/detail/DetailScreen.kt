@@ -230,13 +230,24 @@ fun DetailScreen(
     val availableModes = getAvailableDisplayModes(eventState, showMilestone = showMilestone, today = today)
     val modeIndex = availableModes.indexOf(detailDisplayModeRaw)
     val mode = if (modeIndex != -1) detailDisplayModeRaw else availableModes.first()
-    val timeDisplay = detailTimeDisplay(
-        eventState = eventState,
-        mode = mode,
-        targetLocalDate = targetLocalDate,
-        today = today,
-        locale = locale
-    )
+    val timeDisplays = availableModes.map { candidateMode ->
+        detailTimeDisplay(
+            eventState = eventState,
+            mode = candidateMode,
+            targetLocalDate = targetLocalDate,
+            today = today,
+            locale = locale
+        )
+    }
+    val timeDisplay = timeDisplays.getOrElse(availableModes.indexOf(mode)) {
+        detailTimeDisplay(
+            eventState = eventState,
+            mode = mode,
+            targetLocalDate = targetLocalDate,
+            today = today,
+            locale = locale
+        )
+    }
     var resumeCount by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeCount++ }
     val permissions = remember(context, resumeCount) {
@@ -651,6 +662,7 @@ fun DetailScreen(
                     categoryName = categoryName,
                     dateStr = dateStr,
                     timeDisplay = timeDisplay,
+                    timeDisplays = timeDisplays,
                     detailBaseColor = detailBaseColor,
                     detailCardColor = detailCardColor,
                     detailContentColor = detailContentColor,
@@ -663,10 +675,8 @@ fun DetailScreen(
                         shareStatusMessage = null
                         showShareDialog = true
                     },
-                    onTimeDisplayClick = {
-                        val nextModeIndex = (availableModes.indexOf(mode) + 1) % availableModes.size
-                        val nextMode = availableModes[nextModeIndex]
-                        (context.applicationContext as TimeApplication).saveEventDisplayMode(eventState.event.id, nextMode)
+                    onTimeDisplayModeSelect = { selectedMode ->
+                        (context.applicationContext as TimeApplication).saveEventDisplayMode(eventState.event.id, selectedMode)
                     }
                 )
 

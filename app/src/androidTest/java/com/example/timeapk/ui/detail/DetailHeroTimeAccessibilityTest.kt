@@ -4,10 +4,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.timeapk.R
@@ -84,5 +88,62 @@ class DetailHeroTimeAccessibilityTest {
             .assert(formattedDaysDescription)
             .assert(nonEmptyMode)
             .assertHasClickAction()
+    }
+
+    @Test
+    fun swipingTimeDisplayLeftAndRightSwitchesModes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val actionLabel = context.getString(R.string.cd_toggle_date_delta_display)
+        val untilDaysLabel = context.getString(R.string.detail_time_mode_until_days)
+        val untilYmdLabel = context.getString(R.string.detail_time_mode_until_ymd)
+        val targetDate = LocalDate.now().plusDays(400)
+        val eventState = EventUiState(
+            event = Event(
+                id = 918274,
+                title = "Swipeable countdown",
+                date = targetDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                category = CATEGORY_OTHER,
+                repeatType = REPEAT_NONE,
+                syncToScheduleEnabled = false
+            ),
+            daysRemaining = 400,
+            daysLeft = 400,
+            isPast = false,
+            nextOccurrenceDate = targetDate
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                DetailScreen(
+                    eventState = eventState,
+                    onNavigateBack = {},
+                    onEditClick = {},
+                    onDeleteClick = { true }
+                )
+            }
+        }
+
+        val labeledCycleAction = SemanticsMatcher("time display cycle action label") { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config[SemanticsActions.OnClick].label == actionLabel
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onNode(labeledCycleAction)
+                .fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.StateDescription) == untilDaysLabel
+        }
+
+        composeRule.onNode(labeledCycleAction).performTouchInput { swipeLeft() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onNode(labeledCycleAction)
+                .fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.StateDescription) == untilYmdLabel
+        }
+
+        composeRule.onNode(labeledCycleAction).performTouchInput { swipeRight() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onNode(labeledCycleAction)
+                .fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.StateDescription) == untilDaysLabel
+        }
     }
 }

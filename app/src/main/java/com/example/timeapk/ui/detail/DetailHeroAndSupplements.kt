@@ -1,18 +1,16 @@
 package com.example.timeapk.ui.detail
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -87,6 +85,8 @@ import java.time.LocalDate
 import java.time.Period
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 
 private val DetailSupplementLabelWidth = 64.dp
@@ -99,6 +99,7 @@ internal fun DetailHeroCard(
     categoryName: String,
     dateStr: String,
     timeDisplay: DetailTimeDisplay,
+    timeDisplays: List<DetailTimeDisplay> = listOf(timeDisplay),
     detailBaseColor: Color,
     detailCardColor: Color,
     detailContentColor: Color,
@@ -108,7 +109,7 @@ internal fun DetailHeroCard(
     today: LocalDate,
     enableSharedTransition: Boolean,
     onShareClick: () -> Unit,
-    onTimeDisplayClick: () -> Unit
+    onTimeDisplayModeSelect: (Int) -> Unit
 ) {
     val haptics = rememberSongHaptics()
     val soundscape = rememberSongSoundscape()
@@ -246,74 +247,32 @@ internal fun DetailHeroCard(
                 }
                 val timeDisplayModeDescription = stringResource(detailTimeDisplayModeLabelRes(mode))
                 val cycleTimeDisplayDescription = stringResource(R.string.cd_toggle_date_delta_display)
-                val triggerCycleMode = {
-                    haptics.tick()
-                    onTimeDisplayClick()
-                }
-                val timeDisplaySemantics = if (canCycleMode) {
-                    Modifier.clearAndSetSemantics {
-                        role = Role.Button
-                        contentDescription = timeDisplayDescription
-                        stateDescription = timeDisplayModeDescription
-                        onClick(label = cycleTimeDisplayDescription) {
-                            triggerCycleMode()
-                            true
-                        }
-                    }
+        val renderTimeDisplay: @Composable (DetailTimeDisplay) -> Unit = { timeDisplay ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (timeDisplay.isToday) {
+                    TodayRitualSeal(
+                        text = timeDisplay.value,
+                        paperColor = detailCardColor
+                    )
                 } else {
-                    Modifier.clearAndSetSemantics {
-                        contentDescription = timeDisplayDescription
-                        stateDescription = timeDisplayModeDescription
-                    }
+                    OpticalSingleLineCountdown(
+                        content = timeDisplay.value,
+                        unit = timeDisplay.unit,
+                        baseStyle = MaterialTheme.typography.displayLarge.copy(letterSpacing = 0.sp),
+                        unitStyle = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
+                        unitColor = detailContentColor.copy(alpha = 0.68f),
+                        maxFontSizeSp = maxDaysSp,
+                        minFontSizeSp = 14f,
+                        color = detailContentColor,
+                        textAlign = TextAlign.Center,
+                        horizontalArrangement = Arrangement.Center,
+                        gap = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = LocalIndication.current,
-                            enabled = canCycleMode,
-                            onClick = triggerCycleMode
-                        )
-                        .then(timeDisplaySemantics),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                AnimatedContent(
-                    targetState = timeDisplay,
-                    transitionSpec = {
-                        fadeIn(AnimationSpecs.microTween()) togetherWith fadeOut(AnimationSpecs.microTween())
-                    },
-                    label = "detailTimeDisplayMorph"
-                ) { animatedDisplay ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (animatedDisplay.isToday) {
-                            TodayRitualSeal(
-                                text = animatedDisplay.value,
-                                paperColor = detailCardColor
-                            )
-                        } else {
-                            OpticalSingleLineCountdown(
-                                content = animatedDisplay.value,
-                                unit = animatedDisplay.unit,
-                                baseStyle = MaterialTheme.typography.displayLarge.copy(letterSpacing = 0.sp),
-                                unitStyle = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
-                                unitColor = detailContentColor.copy(alpha = 0.68f),
-                                maxFontSizeSp = maxDaysSp,
-                                minFontSizeSp = 14f,
-                                color = detailContentColor,
-                                textAlign = TextAlign.Center,
-                                horizontalArrangement = Arrangement.Center,
-                                gap = 6.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
                 if (timeDisplay.label.isNotBlank()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
@@ -323,31 +282,123 @@ internal fun DetailHeroCard(
                         letterSpacing = 0.sp
                     )
                 }
-
-                    if (canCycleMode) {
-                        Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+                if (canCycleMode) {
+                    key(eventState.event.id, availableModes) {
                         val activeIndex = availableModes.indexOf(mode).coerceAtLeast(0)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            availableModes.forEachIndexed { index, _ ->
-                                val active = index == activeIndex
-                                Box(
-                                    modifier = Modifier
-                                        .height(4.dp)
-                                        .width(if (active) 10.dp else 4.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (active) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
-                                            } else {
-                                                detailContentColor.copy(alpha = 0.22f)
-                                            }
-                                        )
-                                )
+                        val pagerState = rememberPagerState(
+                            initialPage = activeIndex,
+                            pageCount = { availableModes.size }
+                        )
+                        val pagerScope = rememberCoroutineScope()
+                        var pendingMode by remember { mutableStateOf<Int?>(null) }
+                        val latestMode by rememberUpdatedState(mode)
+                        val latestAvailableModes by rememberUpdatedState(availableModes)
+                        val latestOnModeSelect by rememberUpdatedState(onTimeDisplayModeSelect)
+
+                        LaunchedEffect(pagerState) {
+                            snapshotFlow { pagerState.settledPage }
+                                .distinctUntilChanged()
+                                .collect { page ->
+                                    val selectedMode = latestAvailableModes.getOrNull(page) ?: return@collect
+                                    if (selectedMode != (pendingMode ?: latestMode)) {
+                                        pendingMode = selectedMode
+                                        haptics.tick()
+                                        latestOnModeSelect(selectedMode)
+                                    }
+                                }
+                        }
+
+                        LaunchedEffect(mode, activeIndex) {
+                            if (pendingMode == mode) {
+                                pendingMode = null
+                            }
+                            if (pendingMode == null && pagerState.currentPage != activeIndex && !pagerState.isScrollInProgress) {
+                                pagerState.animateScrollToPage(activeIndex)
                             }
                         }
+
+                        val triggerCycleMode: () -> Unit = {
+                            val nextIndex = (pagerState.currentPage + 1) % availableModes.size
+                            val nextMode = availableModes[nextIndex]
+                            pendingMode = nextMode
+                            haptics.tick()
+                            onTimeDisplayModeSelect(nextMode)
+                            pagerScope.launch { pagerState.animateScrollToPage(nextIndex) }
+                        }
+                        val timeDisplaySemantics = Modifier.clearAndSetSemantics {
+                            role = Role.Button
+                            contentDescription = timeDisplayDescription
+                            stateDescription = timeDisplayModeDescription
+                            onClick(label = cycleTimeDisplayDescription) {
+                                triggerCycleMode()
+                                true
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = true,
+                                    onClick = triggerCycleMode
+                                )
+                                .then(timeDisplaySemantics),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) { page ->
+                                renderTimeDisplay(timeDisplays.getOrElse(page) { timeDisplay })
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val visualPage = pagerState.currentPage
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                availableModes.forEachIndexed { index, _ ->
+                                    val active = index == visualPage
+                                    val dotWidth by animateDpAsState(
+                                        targetValue = if (active) 10.dp else 4.dp,
+                                        animationSpec = AnimationSpecs.smallTweenDp(),
+                                        label = "detailModeDotWidth"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .height(4.dp)
+                                            .width(dotWidth)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (active) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+                                                } else {
+                                                    detailContentColor.copy(alpha = 0.22f)
+                                                }
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val timeDisplaySemantics = Modifier.clearAndSetSemantics {
+                        contentDescription = timeDisplayDescription
+                        stateDescription = timeDisplayModeDescription
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(timeDisplaySemantics),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        renderTimeDisplay(timeDisplay)
                     }
                 }
 
