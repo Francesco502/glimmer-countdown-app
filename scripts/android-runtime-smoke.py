@@ -90,7 +90,10 @@ def is_more_options_collapsed(node):
             if val:
                 tokens.append(val)
                 tokens.extend(part.strip() for part in val.split(",") if part.strip())
-    return not any(t in ("Expanded", "已展开", "Collapse", "收起") for t in tokens)
+    return not any(
+        t in ("Expanded", "已展开", "Collapse settings group", "收起设置分组", "Collapse", "收起")
+        for t in tokens
+    )
 
 
 def package_identity(state):

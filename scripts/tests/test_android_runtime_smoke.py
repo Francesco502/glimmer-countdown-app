@@ -101,20 +101,21 @@ class UpgradeVersionTest(unittest.TestCase):
     def test_reveal_note_if_collapsed_expands_more_options_only_when_note_missing_and_collapsed(self):
         smoke = object.__new__(smoke_module.Smoke)
         collapsed = smoke_module.UiTree(
-            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,400][1080,540]" state-description="已收起">'
+            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,400][1080,540]" state-description="已折叠">'
             '<node package="com.example.timeapk" text="更多定制" bounds="[24,420][400,480]"/>'
-            '<node package="com.example.timeapk" content-desc="展开" bounds="[960,420][1020,480]"/>'
+            '<node package="com.example.timeapk" content-desc="展开设置分组" bounds="[960,420][1020,480]"/>'
             '</node></hierarchy>'
         )
         already_expanded_zh = smoke_module.UiTree(
-            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,200][1080,340]" state-description="已展开">'
+            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,200][1080,340]">'
             '<node package="com.example.timeapk" text="更多定制" bounds="[24,220][400,280]"/>'
-            '<node package="com.example.timeapk" content-desc="收起" bounds="[960,220][1020,280]"/>'
+            '<node package="com.example.timeapk" content-desc="收起设置分组" bounds="[960,220][1020,280]"/>'
             '</node></hierarchy>'
         )
         already_expanded_en = smoke_module.UiTree(
-            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,200][1080,340]" content-desc="More options, Collapse" state-description="Expanded">'
+            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,200][1080,340]">'
             '<node package="com.example.timeapk" text="More options" bounds="[24,220][400,280]"/>'
+            '<node package="com.example.timeapk" content-desc="Collapse settings group" bounds="[960,220][1020,280]"/>'
             '</node></hierarchy>'
         )
         visible = smoke_module.UiTree(
