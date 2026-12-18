@@ -2,8 +2,8 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="?attr/widgetBackgroundRadius" />
-    <solid android:color="#FFAF4E31" />
+    <solid android:color="#FFA3462A" />
     <stroke
         android:width="@dimen/widget_stroke_width"
-        android:color="#667A2F20" />
+        android:color="#667D321B" />
 </shape>

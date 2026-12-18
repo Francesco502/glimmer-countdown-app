@@ -1,8 +1,13 @@
 package com.example.timeapk.ui.settings
 
+import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -26,9 +31,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -74,8 +81,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.timeapk.ui.common.rememberSongHaptics
 import com.example.timeapk.ui.components.SongConfirmDialog
+import com.example.timeapk.ui.theme.SongLineIcon
+import com.example.timeapk.ui.theme.SongLineIconKind
 import com.example.timeapk.ui.theme.SongModeTabRow
+import com.example.timeapk.ui.theme.SongPaperSurface
 import com.example.timeapk.widget.SINGLE_EVENT_FOLLOW_NEAREST
 import com.example.timeapk.widget.SingleEventWidgetConfigActivity
 import com.example.timeapk.widget.SingleEventWidgetConfiguration
@@ -121,6 +132,7 @@ import com.example.timeapk.widget.WidgetConfigRepository
 import com.example.timeapk.widget.WidgetContentResolver
 import com.example.timeapk.widget.WidgetContentSnapshot
 import com.example.timeapk.widget.WidgetSizeBucket
+import com.example.timeapk.widget.WidgetThemeResolver
 import com.example.timeapk.widget.WidgetUpdater
 import com.example.timeapk.widget.widgetLanguageContext
 import com.example.timeapk.widget.buildWidgetItemRemoteViews
@@ -334,6 +346,156 @@ fun WidgetSettingsContent(
         } else {
             defaultSection(true)
             existingSection(false)
+        }
+
+        WidgetPinSection(
+            defaultConfig = defaultWidgetConfig,
+            modifier = Modifier.padding(top = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun WidgetPinSection(
+    defaultConfig: WidgetConfig,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptics = rememberSongHaptics()
+    val appWidgetManager = remember(context) { AppWidgetManager.getInstance(context) }
+    val isPinSupported = remember(appWidgetManager) {
+        runCatching { appWidgetManager.isRequestPinAppWidgetSupported }.getOrDefault(false)
+    }
+    if (!isPinSupported) return
+
+    SongPaperSurface(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.widget_pin_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                WidgetPinActionPill(
+                    label = stringResource(R.string.widget_pin_list_button),
+                    onClick = {
+                        haptics.tick()
+                        requestPinCountdownWidget(context, appWidgetManager, defaultConfig)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                WidgetPinActionPill(
+                    label = stringResource(R.string.widget_pin_single_button),
+                    onClick = {
+                        haptics.tick()
+                        requestPinSingleEventWidget(context, appWidgetManager, defaultConfig)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetPinActionPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
+            )
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.36f),
+                RoundedCornerShape(SongDesignTokens.StandardRadius.dp)
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SongLineIcon(
+            kind = SongLineIconKind.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            size = 16.dp
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun requestPinCountdownWidget(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    defaultConfig: WidgetConfig
+) {
+    val provider = ComponentName(context, CountdownAppWidgetProvider::class.java)
+    val previewBundle = runCatching {
+        val theme = WidgetThemeResolver.resolve(context)
+        val preview = CountdownAppWidgetProvider.buildWidgetRemoteViews(
+            context = widgetLanguageContext(context),
+            appWidgetId = 0,
+            sizeBucket = WidgetSizeBucket.STANDARD_SQUARE,
+            config = defaultConfig,
+            themeSnapshot = theme,
+            attachRemoteAdapter = false,
+            widthDp = 180,
+            heightDp = 180
+        )
+        Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }
+    }.getOrNull()
+    runCatching {
+        if (!appWidgetManager.requestPinAppWidget(provider, previewBundle, null)) {
+            appWidgetManager.requestPinAppWidget(provider, null, null)
+        }
+    }
+}
+
+private fun requestPinSingleEventWidget(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    defaultConfig: WidgetConfig
+) {
+    val provider = ComponentName(context, SingleEventWidgetProvider::class.java)
+    val previewBundle = runCatching {
+        val theme = WidgetThemeResolver.resolve(context)
+        val preview = SingleEventWidgetProvider.buildViews(
+            context = widgetLanguageContext(context),
+            appWidgetId = 0,
+            text = null,
+            config = defaultConfig,
+            theme = theme,
+            widthDp = 180,
+            heightDp = 180,
+            attachClickIntent = false
+        )
+        Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }
+    }.getOrNull()
+    runCatching {
+        if (!appWidgetManager.requestPinAppWidget(provider, previewBundle, null)) {
+            appWidgetManager.requestPinAppWidget(provider, null, null)
         }
     }
 }
@@ -661,6 +823,11 @@ private fun WidgetFontScaleControl(
             Text(stringResource(R.string.settings_widget_font_scale_reset_action))
         }
     }
+    val sliderLabel = stringResource(R.string.settings_widget_font_scale_title)
+    val sliderState = stringResource(
+        R.string.settings_widget_font_scale_value,
+        (draft * 100).roundToInt()
+    )
     Slider(
         value = draft,
         enabled = enabled,
@@ -672,7 +839,12 @@ private fun WidgetFontScaleControl(
         },
         valueRange = SongDesignTokens.WidgetFontScaleMin..SongDesignTokens.WidgetFontScaleMax,
         onValueChangeFinished = { onValueChange(draft) },
-        modifier = Modifier.padding(top = 4.dp)
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .semantics {
+                contentDescription = sliderLabel
+                stateDescription = sliderState
+            }
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
 }
@@ -864,6 +1036,8 @@ internal fun WidgetConfigPreview(
                 prefs.perEventDateDeltaDisplayModesFlow.map { Unit },
                 prefs.showMilestoneFlow.map { Unit },
                 prefs.smartMilestonesEnabledFlow.map { Unit },
+                prefs.themeModeFlow.map { Unit },
+                prefs.fontPresetFlow.map { Unit },
                 flow {
                     while (true) {
                         emit(Unit)
@@ -948,6 +1122,7 @@ internal fun widgetPreviewDimensionDp(cells: Int): Int = WidgetSizeBucket.nomina
 internal fun resolveWidgetPreviewSizeBucket(widthDp: Int, heightDp: Int): Int =
     WidgetSizeBucket.resolve(widthDp, widthDp, heightDp, heightDp)
 
+@SuppressLint("ClickableViewAccessibility")
 internal fun buildWidgetPreviewView(host: ViewGroup, snapshot: WidgetContentSnapshot): View {
     val context = widgetLanguageContext(host.context)
     val style = snapshot.renderStyle
@@ -959,6 +1134,14 @@ internal fun buildWidgetPreviewView(host: ViewGroup, snapshot: WidgetContentSnap
         setTextViewText(R.id.widget_empty, context.getString(R.string.home_empty_title))
     }.apply(context, host)
     val list = root.findViewById<ListView>(R.id.widget_list)
+    list.isNestedScrollingEnabled = true
+    list.setOnTouchListener { view, event ->
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+            val canScroll = view.canScrollVertically(1) || view.canScrollVertically(-1)
+            view.parent?.requestDisallowInterceptTouchEvent(canScroll)
+        }
+        false
+    }
     list.emptyView = root.findViewById(R.id.widget_empty)
     list.adapter = object : BaseAdapter() {
         override fun getCount(): Int = snapshot.items.size
@@ -967,7 +1150,14 @@ internal fun buildWidgetPreviewView(host: ViewGroup, snapshot: WidgetContentSnap
         override fun hasStableIds(): Boolean = true
         override fun isEnabled(position: Int): Boolean = false
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-            buildWidgetItemRemoteViews(context, getItem(position), textStyle, style, snapshot.widthDp).apply(context, parent).apply {
+            buildWidgetItemRemoteViews(
+                context = context,
+                item = getItem(position),
+                textStyle = textStyle,
+                renderStyle = style,
+                widthDp = snapshot.widthDp,
+                fontPreset = snapshot.fontPreset
+            ).apply(context, parent).apply {
                 // A preview has no launcher binding or event-opening action.
                 setOnClickListener(null)
                 isClickable = false
@@ -1069,16 +1259,23 @@ private fun WidgetPreviewCompactChip(
         selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = textColor,
+    Box(
         modifier = Modifier
-            .background(backgroundColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    )
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor,
+            modifier = Modifier
+                .background(backgroundColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
 }
 
 internal fun DrawScope.drawSimulatedWallpaperBackdrop(dark: Boolean) {
@@ -1190,6 +1387,8 @@ private fun WidgetOptionPill(
     }
     Row(
         modifier = Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
             .background(backgroundColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
             .border(1.dp, borderColor, RoundedCornerShape(SongDesignTokens.StandardRadius.dp))
             .selectable(
@@ -1198,7 +1397,8 @@ private fun WidgetOptionPill(
                 onClick = onClick,
                 role = Role.RadioButton
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         swatch?.let {

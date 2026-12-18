@@ -68,11 +68,7 @@ class WidgetConfigRepositoryInstrumentationTest {
             R.layout.widget_countdown,
             R.layout.widget_countdown_corner_small,
             R.layout.widget_countdown_corner_medium,
-            R.layout.widget_countdown_corner_large,
-            R.layout.widget_countdown_transparent,
-            R.layout.widget_countdown_transparent_corner_small,
-            R.layout.widget_countdown_transparent_corner_medium,
-            R.layout.widget_countdown_transparent_corner_large
+            R.layout.widget_countdown_corner_large
         )
 
         rootLayouts.forEach { layoutResId ->
@@ -91,16 +87,16 @@ class WidgetConfigRepositoryInstrumentationTest {
     }
 
     @Test
-    fun transparentRootLayoutsStartWithIdentifiableLauncherBackground() {
+    fun cornerRootLayoutsStartWithIdentifiableLauncherBackground() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val transparentLayouts = listOf(
-            R.layout.widget_countdown_transparent,
-            R.layout.widget_countdown_transparent_corner_small,
-            R.layout.widget_countdown_transparent_corner_medium,
-            R.layout.widget_countdown_transparent_corner_large
+        val cornerLayouts = listOf(
+            R.layout.widget_countdown,
+            R.layout.widget_countdown_corner_small,
+            R.layout.widget_countdown_corner_medium,
+            R.layout.widget_countdown_corner_large
         )
 
-        transparentLayouts.forEach { layoutResId ->
+        cornerLayouts.forEach { layoutResId ->
             val root = LayoutInflater.from(context).inflate(layoutResId, null, false)
             val background = root.findViewById<View>(android.R.id.background).background
             val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)

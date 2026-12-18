@@ -712,5 +712,13 @@
     <string name="notification_action_snooze_1h">延后 1 小时</string>
     <string name="notification_action_share">分享</string>
     <string name="notification_action_archive">归档</string>
+    <!-- v5.0 widgets-craft -->
+    <string name="widget_pin_section_title">添加到桌面</string>
+    <string name="widget_pin_list_button">添加倒计时列表</string>
+    <string name="widget_pin_single_button">添加单日大字</string>
+    <string name="widget_config_discard_title">放弃未保存的更改？</string>
+    <string name="widget_config_discard_message">当前小组件配置尚未保存，确定放弃吗？</string>
+    <string name="widget_config_discard_confirm">放弃</string>
+    <string name="widget_config_keep_editing">继续编辑</string>
 </resources>
 

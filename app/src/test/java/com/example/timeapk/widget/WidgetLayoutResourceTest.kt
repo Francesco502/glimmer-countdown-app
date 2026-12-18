@@ -27,11 +27,11 @@ class WidgetLayoutResourceTest {
     }
 
     @Test
-    fun singleEventTransparentCorners_keepDistinctBackgroundLayoutsAndV31ClipToOutline() {
+    fun singleEventCornerLayouts_keepDistinctBackgroundLayoutsAndV31ClipToOutline() {
         listOf(
-            "layout/widget_single_event_transparent_corner_small.xml",
-            "layout/widget_single_event_transparent_corner_medium.xml",
-            "layout/widget_single_event_transparent_corner_large.xml"
+            "layout/widget_single_event_corner_small.xml",
+            "layout/widget_single_event_corner_medium.xml",
+            "layout/widget_single_event_corner_large.xml"
         ).forEach { relative ->
             val xml = readLayoutText(relative)
             assertTrue("$relative missing top-level background id", xml.contains("android:id=\"@android:id/background\""))
@@ -40,10 +40,17 @@ class WidgetLayoutResourceTest {
         listOf(
             "layout-v31/widget_countdown_corner_small.xml",
             "layout-v31/widget_single_event_corner_small.xml",
-            "layout-v31/widget_single_event_transparent_corner_large.xml"
+            "layout-v31/widget_single_event_corner_large.xml"
         ).forEach { relative ->
             val xml = readLayoutText(relative)
             assertTrue("$relative must clip to outline", xml.contains("android:clipToOutline=\"true\""))
+        }
+        val resRoot = File("src/main/res").takeIf(File::exists) ?: File("app/src/main/res")
+        listOf("layout", "layout-v31").forEach { dir ->
+            val redundant = File(resRoot, dir).listFiles { _, name ->
+                name.startsWith("widget_") && name.contains("_transparent")
+            }.orEmpty()
+            assertTrue("Redundant transparent layouts should be deleted in $dir: ${redundant.toList()}", redundant.isEmpty())
         }
     }
 
@@ -97,11 +104,14 @@ class WidgetLayoutResourceTest {
     @Test
     fun placedWidgets_areReconfigurableOnAndroid9Through12PlusLaunchers() {
         val v31ProviderInfo = readLayoutText("xml-v31/countdown_widget_info.xml")
+        val v31SingleProviderInfo = readLayoutText("xml-v31/single_event_widget_info.xml")
         val v28ProviderInfo = readLayoutText("xml-v28/countdown_widget_info.xml")
         val v28SingleProviderInfo = readLayoutText("xml-v28/single_event_widget_info.xml")
 
         assertTrue(v31ProviderInfo.contains("android:configure=\"com.example.timeapk.widget.WidgetConfigActivity\""))
-        assertTrue(v31ProviderInfo.contains("android:widgetFeatures=\"reconfigurable\""))
+        assertTrue(v31ProviderInfo.contains("android:widgetFeatures=\"reconfigurable|configuration_optional\""))
+        assertTrue(v31ProviderInfo.contains("android:widgetCategory=\"home_screen|keyguard\""))
+        assertTrue(v31SingleProviderInfo.contains("android:widgetCategory=\"home_screen|keyguard\""))
         assertTrue(v28ProviderInfo.contains("android:configure=\"com.example.timeapk.widget.WidgetConfigActivity\""))
         assertTrue(v28ProviderInfo.contains("android:widgetFeatures=\"reconfigurable\""))
         assertTrue(v28SingleProviderInfo.contains("android:configure=\"com.example.timeapk.widget.SingleEventWidgetConfigActivity\""))
@@ -154,6 +164,18 @@ class WidgetLayoutResourceTest {
             val xml = readLayoutText(relative)
             assertFalse("$relative must not bold widget values", xml.contains("android:textStyle=\"bold\""))
             assertTrue("$relative must use serif fontFamily", xml.contains("android:fontFamily=\"serif\""))
+        }
+
+        listOf(
+            "layout/widget_countdown_item.xml",
+            "layout/widget_countdown_item_shadow_dark.xml",
+            "layout/widget_countdown_item_shadow_light.xml",
+            "layout/widget_countdown_item_stacked.xml",
+            "layout/widget_countdown_item_stacked_shadow_dark.xml",
+            "layout/widget_countdown_item_stacked_shadow_light.xml"
+        ).forEach { relative ->
+            val xml = readLayoutText(relative)
+            assertTrue("$relative missing widget_item_dot", xml.contains("android:id=\"@+id/widget_item_dot\""))
         }
 
         val singleContent = readLayoutText("layout/widget_single_event_content.xml")

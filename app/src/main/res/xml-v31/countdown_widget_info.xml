@@ -14,5 +14,5 @@
     android:configure="com.example.timeapk.widget.WidgetConfigActivity"
     android:description="@string/widget_list_description"
     android:resizeMode="horizontal|vertical"
-    android:widgetFeatures="reconfigurable"
-    android:widgetCategory="home_screen" />
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetCategory="home_screen|keyguard" />

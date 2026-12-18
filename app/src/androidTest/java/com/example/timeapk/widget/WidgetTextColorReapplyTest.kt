@@ -71,7 +71,7 @@ class WidgetTextColorReapplyTest {
         // Android 12+ can resolve both colors when the launcher applies/reapplies RemoteViews.
         org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         instrumentation.runOnMainSync {
-            val config = WidgetConfig.default()
+            val config = WidgetConfig.default().copy(appearancePreset = APPEARANCE_TRANSLUCENT)
             listOf(true, false).forEach { hostIsDark ->
                 val sourceContext = hostContext(!hostIsDark)
                 val context = hostContext(hostIsDark)

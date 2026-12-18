@@ -11,14 +11,18 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.net.toUri
+import com.example.timeapk.AppShortcutManager
 import com.example.timeapk.MainActivity
 import com.example.timeapk.R
 import com.example.timeapk.TimeApplication
+import com.example.timeapk.ui.theme.DEFAULT_FONT_PRESET
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class CountdownAppWidgetProvider : AppWidgetProvider() {
     companion object {
+        private const val QUICK_ADD_REQUEST_CODE_BASE = 30_000
+
         fun refreshAllWidgets(context: Context) {
             val app = context.applicationContext as? TimeApplication ?: return
             app.launchAppTask {
@@ -71,7 +75,7 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             val repository = WidgetConfigRepository(context)
             val defaultConfig = repository.getDefaultConfig()
             val instanceConfigs = repository.getInstanceConfigs()
-            val themeSnapshot = WidgetThemeResolver.resolve(context)
+            val themeSnapshot = WidgetThemeResolver.resolveFromPreferences(context)
             appWidgetIds.forEach { appWidgetId ->
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
                 val sizeBucket = resolveSizeBucket(options)
@@ -82,6 +86,18 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
                     fallbackWidthDp = WidgetSizeBucket.nominalDimensionDp(config.widthCells),
                     fallbackHeightDp = WidgetSizeBucket.nominalDimensionDp(config.heightCells)
                 )
+                val snapshot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    WidgetContentResolver.load(
+                        context = context,
+                        appWidgetId = appWidgetId,
+                        sizeBucket = sizeBucket,
+                        configOverride = config,
+                        previewWidthDp = widthDp,
+                        previewHeightDp = heightDp
+                    )
+                } else {
+                    null
+                }
                 val views = buildWidgetRemoteViews(
                     context = context,
                     appWidgetId = appWidgetId,
@@ -89,10 +105,13 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
                     config = config,
                     themeSnapshot = themeSnapshot,
                     widthDp = widthDp,
-                    heightDp = heightDp
+                    heightDp = heightDp,
+                    snapshot = snapshot
                 )
                 appWidgetManager.updateAppWidget(appWidgetId, views)
-                notifyWidgetListChanged(appWidgetManager, appWidgetId)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    notifyWidgetListChanged(appWidgetManager, appWidgetId)
+                }
             }
         }
 
@@ -143,11 +162,13 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             themeSnapshot: WidgetThemeSnapshot,
             attachRemoteAdapter: Boolean = true,
             widthDp: Int = 220,
-            heightDp: Int = 220
+            heightDp: Int = 220,
+            snapshot: WidgetContentSnapshot? = null
         ): RemoteViews {
             val openAppPendingIntent = createOpenAppPendingIntent(context, appWidgetId)
-            val renderStyle = WidgetRenderPolicy.resolve(config, themeSnapshot)
-            val textStyle = WidgetStylePolicy.resolve(sizeBucket, config.fontScale, config.densityMode)
+            val quickAddPendingIntent = createQuickAddPendingIntent(context, appWidgetId)
+            val renderStyle = snapshot?.renderStyle ?: WidgetRenderPolicy.resolve(config, themeSnapshot)
+            val textStyle = snapshot?.textStyle ?: WidgetStylePolicy.resolve(sizeBucket, config.fontScale, config.densityMode)
 
             return RemoteViews(context.packageName, renderStyle.rootLayoutResId).apply {
                 setWidgetBackground(context, renderStyle, widthDp, heightDp)
@@ -155,14 +176,41 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
                 setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, textStyle.emptyTextSp)
                 setTextViewText(R.id.widget_empty, widgetLanguageContext(context).getString(R.string.home_empty_title))
                 if (attachRemoteAdapter) {
-                    setWidgetListRemoteAdapter(
-                        createRemoteAdapterIntent(context, appWidgetId, sizeBucket, config, themeSnapshot)
-                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && snapshot != null) {
+                        val builder = RemoteViews.RemoteCollectionItems.Builder()
+                            .setHasStableIds(true)
+                            .setViewTypeCount(2)
+                        snapshot.items.forEach { item ->
+                            builder.addItem(
+                                item.eventId.toLong(),
+                                buildWidgetItemRemoteViews(
+                                    context = context,
+                                    item = item,
+                                    textStyle = snapshot.textStyle,
+                                    renderStyle = renderStyle,
+                                    widthDp = snapshot.widthDp,
+                                    fontPreset = snapshot.fontPreset
+                                )
+                            )
+                        }
+                        setRemoteAdapter(R.id.widget_list, builder.build())
+                    } else {
+                        setWidgetListRemoteAdapter(
+                            createRemoteAdapterIntent(
+                                context = context,
+                                appWidgetId = appWidgetId,
+                                sizeBucket = sizeBucket,
+                                config = config,
+                                themeSnapshot = themeSnapshot,
+                                fontPreset = snapshot?.fontPreset ?: DEFAULT_FONT_PRESET
+                            )
+                        )
+                    }
                     setPendingIntentTemplate(R.id.widget_list, openAppPendingIntent)
                 }
                 setEmptyView(R.id.widget_list, R.id.widget_empty)
                 setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent)
-                setOnClickPendingIntent(R.id.widget_empty, openAppPendingIntent)
+                setOnClickPendingIntent(R.id.widget_empty, quickAddPendingIntent)
             }
         }
 
@@ -192,12 +240,30 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
             )
         }
 
+        private fun createQuickAddPendingIntent(
+            context: Context,
+            appWidgetId: Int
+        ): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                action = AppShortcutManager.ADD_DATE
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getActivity(
+                context,
+                QUICK_ADD_REQUEST_CODE_BASE + appWidgetId,
+                intent,
+                flags
+            )
+        }
+
         private fun createRemoteAdapterIntent(
             context: Context,
             appWidgetId: Int,
             sizeBucket: Int,
             config: WidgetConfig,
-            themeSnapshot: WidgetThemeSnapshot
+            themeSnapshot: WidgetThemeSnapshot,
+            fontPreset: Int = DEFAULT_FONT_PRESET
         ): Intent {
             return Intent(context, CountdownWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -206,7 +272,7 @@ class CountdownAppWidgetProvider : AppWidgetProvider() {
                     appWidgetId = appWidgetId,
                     sizeBucket = sizeBucket,
                     config = config,
-                    themeKey = themeSnapshot.remoteCollectionKey
+                    themeKey = "${themeSnapshot.remoteCollectionKey}-f$fontPreset"
                 )
             }
         }

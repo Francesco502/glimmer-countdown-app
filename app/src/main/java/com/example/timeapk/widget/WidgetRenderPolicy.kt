@@ -13,6 +13,7 @@ internal data class WidgetRenderStyle(
     val lightTextColors: WidgetTextColors,
     val darkTextColors: WidgetTextColors,
     val isDark: Boolean,
+    val followsSystemTheme: Boolean = true,
     val rootFrameResId: Int = R.drawable.widget_background_transparent,
     val liquidGlassSpec: WidgetLiquidGlassSpec? = null
 ) {
@@ -29,6 +30,7 @@ internal data class WidgetRenderStyle(
             backgroundAlpha,
             itemLayoutResId,
             if (useThemeTextColors) 1 else 0,
+            if (followsSystemTheme) 1 else 0,
             primaryTextColor,
             secondaryTextColor,
             accentTextColor,
@@ -41,9 +43,6 @@ internal object WidgetRenderPolicy {
     private const val InkText = 0xFF242E2A.toInt()
     private const val InkSecondary = 0xFF59635D.toInt()
     private const val SealAccent = 0xFFA3462A.toInt()
-    private const val NativeGlassText = 0xFF202124.toInt()
-    private const val NativeGlassSecondary = 0xCC202124.toInt()
-    private const val NativeGlassAccent = 0xFFB45A4E.toInt()
     private const val LiquidGlassDarkText = 0xFFF5F6F8.toInt()
     private const val LiquidGlassDarkSecondary = 0xFFD8DDE6.toInt()
     private const val LiquidGlassLightText = 0xFF1D2024.toInt()
@@ -61,10 +60,10 @@ internal object WidgetRenderPolicy {
         val liquidGlass = isLiquidGlassSurface(clean)
         return WidgetRenderStyle(
             rootLayoutResId = resolveRootLayoutResId(clean),
-            backgroundResId = resolveBackgroundResId(clean),
+            backgroundResId = resolveBackgroundResId(clean, theme),
             backgroundAlpha = when {
                 liquidGlass -> liquidGlassBodyAlpha(clean.backgroundOpacityPercent)
-                isMilkyGlassSurface(clean) -> (clean.backgroundOpacityPercent * 255 + 50) / 100
+                isOpacityScaledSurface(clean) -> (clean.backgroundOpacityPercent * 255 + 50) / 100
                 else -> 255
             },
             itemLayoutResId = resolveItemLayoutResId(clean, useLightText, theme.isDark),
@@ -72,6 +71,7 @@ internal object WidgetRenderPolicy {
             lightTextColors = resolveTextColors(clean, resolveUseLightText(clean, theme.copy(isDark = false))),
             darkTextColors = resolveTextColors(clean, resolveUseLightText(clean, theme.copy(isDark = true))),
             isDark = theme.isDark,
+            followsSystemTheme = theme.followsSystemTheme,
             rootFrameResId = resolveRootFrameResId(clean),
             liquidGlassSpec = if (liquidGlass) {
                 WidgetLiquidGlassSpec(
@@ -93,26 +93,11 @@ internal object WidgetRenderPolicy {
 
     private fun resolveUseThemeTextColors(config: WidgetConfig): Boolean {
         if (config.contrastMode != CONTRAST_AUTO) return false
-        return when (config.appearancePreset) {
-            APPEARANCE_SYSTEM,
-            APPEARANCE_TRANSLUCENT -> config.backgroundOpacityPercent == 0 ||
-                config.backgroundOpacityPercent == 100
-            APPEARANCE_SOLID,
-            APPEARANCE_TRANSPARENT,
-            APPEARANCE_CELADON -> true
-            else -> false
-        }
+        return config.appearancePreset == APPEARANCE_SYSTEM ||
+            config.appearancePreset == APPEARANCE_TRANSPARENT
     }
 
     private fun resolveRootLayoutResId(config: WidgetConfig): Int {
-        if (isTransparentSurface(config)) {
-            return when (config.cornerMode) {
-                CORNER_SMALL -> R.layout.widget_countdown_transparent_corner_small
-                CORNER_MEDIUM -> R.layout.widget_countdown_transparent_corner_medium
-                CORNER_LARGE -> R.layout.widget_countdown_transparent_corner_large
-                else -> R.layout.widget_countdown_transparent
-            }
-        }
         return when (config.cornerMode) {
             CORNER_SMALL -> R.layout.widget_countdown_corner_small
             CORNER_MEDIUM -> R.layout.widget_countdown_corner_medium
@@ -121,30 +106,15 @@ internal object WidgetRenderPolicy {
         }
     }
 
-    /** 单事件小组件的根布局，圆角与透明表面规则与列表小组件一致。 */
+    /** 单事件小组件的根布局，统一路由到标准圆角布局。 */
     fun resolveSingleEventLayoutResId(config: WidgetConfig): Int {
         val clean = config.sanitize()
-        if (isTransparentSurface(clean)) {
-            return when (clean.cornerMode) {
-                CORNER_SMALL -> R.layout.widget_single_event_transparent_corner_small
-                CORNER_MEDIUM -> R.layout.widget_single_event_transparent_corner_medium
-                CORNER_LARGE -> R.layout.widget_single_event_transparent_corner_large
-                else -> R.layout.widget_single_event_transparent
-            }
-        }
         return when (clean.cornerMode) {
             CORNER_SMALL -> R.layout.widget_single_event_corner_small
             CORNER_MEDIUM -> R.layout.widget_single_event_corner_medium
             CORNER_LARGE -> R.layout.widget_single_event_corner_large
             else -> R.layout.widget_single_event
         }
-    }
-
-    private fun isTransparentSurface(config: WidgetConfig): Boolean {
-        return config.appearancePreset == APPEARANCE_TRANSPARENT ||
-            config.appearancePreset == APPEARANCE_LIQUID_GLASS ||
-            ((config.appearancePreset == APPEARANCE_SYSTEM || config.appearancePreset == APPEARANCE_TRANSLUCENT) &&
-                config.backgroundOpacityPercent == 0)
     }
 
     private fun isLiquidGlassSurface(config: WidgetConfig): Boolean =
@@ -160,46 +130,108 @@ internal object WidgetRenderPolicy {
         }
     }
 
-    private fun resolveBackgroundResId(config: WidgetConfig): Int {
+    private fun resolveBackgroundResId(config: WidgetConfig, theme: WidgetThemeSnapshot): Int {
         val borderless = config.borderMode == BORDER_OFF
         return when (config.appearancePreset) {
             APPEARANCE_LIQUID_GLASS -> when {
                 config.backgroundOpacityPercent == 0 -> R.drawable.widget_background_transparent
                 config.contrastMode == CONTRAST_LIGHT_TEXT -> R.drawable.widget_background_liquid_glass_body_dark
                 config.contrastMode == CONTRAST_DARK_TEXT -> R.drawable.widget_background_liquid_glass_body_light
+                !theme.followsSystemTheme -> if (theme.isDark) {
+                    R.drawable.widget_background_liquid_glass_body_dark
+                } else {
+                    R.drawable.widget_background_liquid_glass_body_light
+                }
                 else -> R.drawable.widget_background_liquid_glass_body
             }
-            APPEARANCE_SOLID -> if (borderless) {
-                R.drawable.widget_background_solid_borderless
-            } else {
-                R.drawable.widget_background_solid
+            APPEARANCE_SOLID -> when {
+                !theme.followsSystemTheme && theme.isDark -> if (borderless) {
+                    R.drawable.widget_background_solid_borderless_dark
+                } else {
+                    R.drawable.widget_background_solid_dark
+                }
+                !theme.followsSystemTheme -> if (borderless) {
+                    R.drawable.widget_background_solid_borderless_light
+                } else {
+                    R.drawable.widget_background_solid_light
+                }
+                borderless -> R.drawable.widget_background_solid_borderless
+                else -> R.drawable.widget_background_solid
             }
             APPEARANCE_TRANSPARENT -> if (config.borderMode == BORDER_ON) {
                 R.drawable.widget_background_transparent_border
             } else {
                 R.drawable.widget_background_transparent
             }
-            APPEARANCE_CELADON -> if (borderless) {
-                R.drawable.widget_background_celadon_borderless
-            } else {
-                R.drawable.widget_background_celadon
+            APPEARANCE_CELADON -> when {
+                !theme.followsSystemTheme && theme.isDark -> if (borderless) {
+                    R.drawable.widget_background_celadon_borderless_dark
+                } else {
+                    R.drawable.widget_background_celadon_dark
+                }
+                !theme.followsSystemTheme -> if (borderless) {
+                    R.drawable.widget_background_celadon_borderless_light
+                } else {
+                    R.drawable.widget_background_celadon_light
+                }
+                borderless -> R.drawable.widget_background_celadon_borderless
+                else -> R.drawable.widget_background_celadon
             }
-            APPEARANCE_SEAL -> if (borderless) {
-                R.drawable.widget_background_seal_borderless
-            } else {
-                R.drawable.widget_background_seal
+            APPEARANCE_SEAL -> when {
+                !theme.followsSystemTheme && theme.isDark -> if (borderless) {
+                    R.drawable.widget_background_seal_borderless_dark
+                } else {
+                    R.drawable.widget_background_seal_dark
+                }
+                !theme.followsSystemTheme -> if (borderless) {
+                    R.drawable.widget_background_seal_borderless_light
+                } else {
+                    R.drawable.widget_background_seal_light
+                }
+                borderless -> R.drawable.widget_background_seal_borderless
+                else -> R.drawable.widget_background_seal
             }
-            else -> resolveOpacityBackgroundResId(config, borderless)
+            APPEARANCE_SYSTEM -> resolveSystemBackgroundResId(config, borderless)
+            else -> resolveTranslucentBackgroundResId(config, borderless, theme)
         }
     }
 
-    private fun resolveOpacityBackgroundResId(config: WidgetConfig, borderless: Boolean): Int {
-        return when (config.backgroundOpacityPercent) {
-            0 -> if (config.borderMode == BORDER_ON) {
+    private fun resolveSystemBackgroundResId(config: WidgetConfig, borderless: Boolean): Int {
+        if (config.backgroundOpacityPercent == 0) {
+            return if (config.borderMode == BORDER_ON) {
                 R.drawable.widget_background_transparent_border
             } else {
                 R.drawable.widget_background_transparent
             }
+        }
+        return if (borderless) {
+            R.drawable.widget_background_borderless
+        } else {
+            R.drawable.widget_background
+        }
+    }
+
+    private fun resolveTranslucentBackgroundResId(
+        config: WidgetConfig,
+        borderless: Boolean,
+        theme: WidgetThemeSnapshot
+    ): Int {
+        if (config.backgroundOpacityPercent == 0) {
+            return if (config.borderMode == BORDER_ON) {
+                R.drawable.widget_background_transparent_border
+            } else {
+                R.drawable.widget_background_transparent
+            }
+        }
+        if (!theme.followsSystemTheme) {
+            return when {
+                theme.isDark && borderless -> R.drawable.widget_background_translucent_borderless_dark
+                theme.isDark -> R.drawable.widget_background_translucent_dark
+                borderless -> R.drawable.widget_background_translucent_borderless_light
+                else -> R.drawable.widget_background_translucent_light
+            }
+        }
+        return when (config.backgroundOpacityPercent) {
             in 1..25 -> if (borderless) {
                 R.drawable.widget_background_translucent_25_borderless
             } else {
@@ -209,11 +241,6 @@ internal object WidgetRenderPolicy {
                 R.drawable.widget_background_translucent_50_borderless
             } else {
                 R.drawable.widget_background_translucent_50
-            }
-            100 -> if (borderless) {
-                R.drawable.widget_background_borderless
-            } else {
-                R.drawable.widget_background
             }
             else -> if (borderless) {
                 R.drawable.widget_background_translucent_borderless
@@ -232,18 +259,13 @@ internal object WidgetRenderPolicy {
             )
             config.appearancePreset == APPEARANCE_LIQUID_GLASS && !useLightText -> WidgetTextColors(
                 primary = LiquidGlassLightText,
-                secondary = NativeGlassSecondary,
-                accent = NativeGlassAccent
+                secondary = InkSecondary,
+                accent = SealAccent
             )
             config.appearancePreset == APPEARANCE_SEAL && useLightText -> WidgetTextColors(
                 primary = PaperText,
                 secondary = PaperSecondary,
                 accent = GoldAccent
-            )
-            isMilkyGlassSurface(config) && !useLightText -> WidgetTextColors(
-                primary = NativeGlassText,
-                secondary = NativeGlassSecondary,
-                accent = NativeGlassAccent
             )
             useLightText -> WidgetTextColors(
                 primary = DarkText,
@@ -269,8 +291,7 @@ internal object WidgetRenderPolicy {
 
     internal fun needsTextProtection(config: WidgetConfig, useLightText: Boolean, isDark: Boolean): Boolean {
         if (isLiquidGlassSurface(config)) return true
-        // Wallpaper shows through low-opacity glass; protect text in either theme.
-        if (isMilkyGlassSurface(config)) {
+        if (isOpacityScaledSurface(config)) {
             return config.backgroundOpacityPercent <= 50 || useLightText != isDark
         }
         return when (config.appearancePreset) {
@@ -285,12 +306,11 @@ internal object WidgetRenderPolicy {
         return when (config.contrastMode) {
             CONTRAST_LIGHT_TEXT -> true
             CONTRAST_DARK_TEXT -> false
-            // Glass follows the theme: milky glass with ink text by day, deep glass with light text by night.
             else -> config.appearancePreset == APPEARANCE_SEAL || theme.isDark
         }
     }
 
-    private fun isMilkyGlassSurface(config: WidgetConfig): Boolean {
+    private fun isOpacityScaledSurface(config: WidgetConfig): Boolean {
         return (config.appearancePreset == APPEARANCE_TRANSLUCENT ||
             config.appearancePreset == APPEARANCE_SYSTEM) && config.backgroundOpacityPercent in 1..99
     }

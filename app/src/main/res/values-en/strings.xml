@@ -775,5 +775,13 @@
     <string name="notification_action_snooze_1h">Snooze 1h</string>
     <string name="notification_action_share">Share</string>
     <string name="notification_action_archive">Archive</string>
+    <!-- v5.0 widgets-craft -->
+    <string name="widget_pin_section_title">Add to home screen</string>
+    <string name="widget_pin_list_button">Pin list widget</string>
+    <string name="widget_pin_single_button">Pin single-day widget</string>
+    <string name="widget_config_discard_title">Discard unsaved changes?</string>
+    <string name="widget_config_discard_message">Your widget changes have not been saved yet. Discard them?</string>
+    <string name="widget_config_discard_confirm">Discard</string>
+    <string name="widget_config_keep_editing">Keep editing</string>
 </resources>
 

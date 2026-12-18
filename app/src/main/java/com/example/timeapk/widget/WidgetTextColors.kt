@@ -1,6 +1,7 @@
 package com.example.timeapk.widget
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.widget.RemoteViews
 import com.example.timeapk.R
@@ -12,10 +13,31 @@ internal fun RemoteViews.setWidgetTextColors(
     secondaryIds: IntArray = intArrayOf(),
     accentIds: IntArray = intArrayOf()
 ) {
-    // Reapply keeps old TextView properties. Always send colors, resolving night mode in the host.
+    val forcedThemeContext = if (!style.followsSystemTheme && style.useThemeTextColors) {
+        val nightMask = if (style.isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMask
+            }
+        )
+    } else {
+        null
+    }
+
+    // Reapply keeps old TextView properties. Always send colors, resolving night mode in the host when following system.
     fun applyColors(ids: IntArray, colorResource: Int, light: Int, dark: Int) {
         ids.forEach { id ->
             when {
+                !style.followsSystemTheme -> {
+                    val resolved = if (style.useThemeTextColors) {
+                        (forcedThemeContext ?: context).getColor(colorResource)
+                    } else if (style.isDark) {
+                        dark
+                    } else {
+                        light
+                    }
+                    setTextColor(id, resolved)
+                }
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && style.useThemeTextColors ->
                     setColor(id, "setTextColor", colorResource)
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
