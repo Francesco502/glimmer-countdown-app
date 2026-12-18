@@ -82,6 +82,17 @@ def editable(node):
     return node.get("class") == "android.widget.EditText" or node.get("editable") == "true"
 
 
+def is_more_options_collapsed(node):
+    tokens = []
+    for item in node.iter("node"):
+        for attr in ("text", "content-desc", "state-description"):
+            val = item.get(attr, "")
+            if val:
+                tokens.append(val)
+                tokens.extend(part.strip() for part in val.split(",") if part.strip())
+    return not any(t in ("Expanded", "已展开", "Collapse", "收起") for t in tokens)
+
+
 def package_identity(state):
     values = {}
     for key, pattern in {
@@ -300,6 +311,8 @@ class Smoke:
                 return
             more = tree.action(LABELS["more_options"])
             if more is not None:
+                if not is_more_options_collapsed(more):
+                    return
                 self.tap(more)
                 time.sleep(0.4)
                 return
@@ -312,7 +325,7 @@ class Smoke:
             time.sleep(0.4)
 
     def field_text(self, key, expected, scroll=True):
-        if key == "note":
+        if key == "note" and scroll:
             self.reveal_note_if_collapsed()
         node = self.seek(key, lambda tree: tree.field(LABELS[key]), scroll=scroll, upward=key == "title")
         if node.get("text") != expected:

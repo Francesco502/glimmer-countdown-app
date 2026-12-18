@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -140,8 +141,9 @@ class EventEditRecreationTest {
         composeRule.onNodeWithContentDescription(editDescription).performClick()
 
         composeRule.onNodeWithContentDescription(titleLabel).assertExists()
-        composeRule.onNodeWithText(moreOptionsLabel).performClick()
-        composeRule.onNodeWithContentDescription(noteLabel).assertExists()
+        composeRule.onNodeWithText(moreOptionsLabel).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(noteLabel).performScrollTo().assertExists()
     }
 
     private fun openSeededEvent() {

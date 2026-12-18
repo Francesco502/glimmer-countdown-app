@@ -109,9 +109,8 @@ internal fun buildWidgetItemRemoteViews(
     val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = SongOpticalTypefaceResolver.resolveNumberTypeface(context, cleanFontPreset, textStyle.valueSp)
     }
-    val dotReservePx = dp(12)
     val available = (dp(widthDp) - 2 * context.resources.getDimensionPixelSize(R.dimen.widget_content_padding) -
-        2 * dp(textStyle.paddingHorizontalDp) - dotReservePx).coerceAtLeast(1)
+        2 * dp(textStyle.paddingHorizontalDp)).coerceAtLeast(1)
     val candidates = listOf(item.fullValue, item.compactValue, item.shortValue).distinct()
     val fitted = WidgetValueFormatter.fitMeasuredValueWithShrink(
         candidates = candidates,
