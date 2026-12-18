@@ -579,16 +579,15 @@ fun EventInputForm(
             }
         }
 
-        val isEditingExisting = eventDetails.id != 0
         val hasOptionalCustomizations = eventDetails.colorHex != null ||
             eventDetails.imagePath != null ||
             eventDetails.syncToScheduleEnabled ||
             eventDetails.note.isNotBlank()
         var moreOptionsExpanded by rememberSaveable(eventDetails.id) {
-            mutableStateOf(isEditingExisting && hasOptionalCustomizations)
+            mutableStateOf(hasOptionalCustomizations)
         }
-        LaunchedEffect(isEditingExisting, hasOptionalCustomizations) {
-            if (isEditingExisting && hasOptionalCustomizations) {
+        LaunchedEffect(hasOptionalCustomizations) {
+            if (hasOptionalCustomizations) {
                 moreOptionsExpanded = true
             }
         }

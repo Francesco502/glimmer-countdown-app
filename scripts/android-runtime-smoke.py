@@ -21,12 +21,13 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = "com.example.timeapk"
 COMPONENT = PACKAGE + "/.MainActivity"
-UPGRADE_BASELINE = ("4.3.8", "38")
-UPGRADE_CANDIDATE = ("4.3.9", "39")
+UPGRADE_BASELINE = ("4.3.9", "39")
+UPGRADE_CANDIDATE = ("5.0.0", "40")
 LABELS = {
     "add": ("Add event", "Record your first event", "添加事件", "记录第一个日期"),
     "new": ("New event", "新建事件"),
     "title": ("Title", "标题"),
+    "more_options": ("More options", "更多定制", "更多选项"),
     "note": ("Note", "备注"),
     "save": ("Save", "保存", "Commit", "落笔"),
     "back": ("Back", "返回"),
@@ -292,7 +293,27 @@ class Smoke:
             self.run("shell", "input", "keyevent", "BACK")
             time.sleep(0.4)
 
+    def reveal_note_if_collapsed(self):
+        for _ in range(7):
+            tree = self.tree()
+            if tree.field(LABELS["note"]) is not None:
+                return
+            more = tree.action(LABELS["more_options"])
+            if more is not None:
+                self.tap(more)
+                time.sleep(0.4)
+                return
+            containers = [node for node in tree.nodes if node.get("scrollable") == "true" and not editable(node)]
+            if containers:
+                container = max(containers, key=lambda node: (bounds(node)[2] - bounds(node)[0]) * (bounds(node)[3] - bounds(node)[1]))
+                left, top, right, bottom = bounds(container)
+                x = (left + right) // 2
+                self.run("shell", "input", "swipe", str(x), str(top + (bottom - top) * 4 // 5), str(x), str(top + (bottom - top) // 5), "350")
+            time.sleep(0.4)
+
     def field_text(self, key, expected, scroll=True):
+        if key == "note":
+            self.reveal_note_if_collapsed()
         node = self.seek(key, lambda tree: tree.field(LABELS[key]), scroll=scroll, upward=key == "title")
         if node.get("text") != expected:
             raise SmokeFailure("%s value differs: expected %r, got %r" % (key, expected, node.get("text")))
@@ -302,6 +323,8 @@ class Smoke:
         # or shown input view so the focused-field path can become ready.
         if not confirm_each_character:
             self.hide_keyboard()
+        if key == "note":
+            self.reveal_note_if_collapsed()
         node = self.seek(key, lambda tree: tree.field(LABELS[key]), scroll=True, upward=key == "title")
         if node.get("text", ""):
             raise SmokeFailure("New draft " + key + " was not empty")

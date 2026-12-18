@@ -85,12 +85,12 @@ class UpgradeVersionTest(unittest.TestCase):
         self.assertEqual(1, len(swipes))
         self.assertIn("swipe", swipes[0])
 
-    def test_upgrade_requires_438_baseline_and_439_candidate(self):
-        self.assertEqual(("4.3.8", "38"), smoke_module.UPGRADE_BASELINE)
-        self.assertEqual(("4.3.9", "39"), smoke_module.UPGRADE_CANDIDATE)
+    def test_upgrade_requires_439_baseline_and_500_candidate(self):
+        self.assertEqual(("4.3.9", "39"), smoke_module.UPGRADE_BASELINE)
+        self.assertEqual(("5.0.0", "40"), smoke_module.UPGRADE_CANDIDATE)
         for expected in (smoke_module.UPGRADE_BASELINE, smoke_module.UPGRADE_CANDIDATE):
             smoke_module.require_version(dict(versionName=expected[0], versionCode=expected[1]), expected)
-        for name, code in (("4.3.7", "37"), ("4.3.8", "38"), ("4.3.9", "38"), ("4.3.8", "39")):
+        for name, code in (("4.3.8", "38"), ("4.3.9", "39"), ("5.0.0", "39"), ("4.3.9", "40")):
             with self.subTest(name=name, code=code), self.assertRaises(smoke_module.SmokeFailure):
                 smoke_module.require_version(dict(versionName=name, versionCode=code), smoke_module.UPGRADE_CANDIDATE)
 
@@ -98,15 +98,41 @@ class UpgradeVersionTest(unittest.TestCase):
         self.assertEqual(smoke_module.source_version(), smoke_module.capture_version("  pkgFlags=[ DEBUGGABLE HAS_CODE ]", None))
         self.assertEqual(smoke_module.UPGRADE_CANDIDATE, smoke_module.capture_version("  flags=[ HAS_CODE ]", None))
 
-    def test_workflow_pins_the_published_438_baseline(self):
+    def test_reveal_note_if_collapsed_expands_more_options_only_when_note_missing(self):
+        smoke = object.__new__(smoke_module.Smoke)
+        collapsed = smoke_module.UiTree(
+            '<hierarchy><node package="com.example.timeapk" clickable="true" enabled="true" bounds="[0,400][1080,540]">'
+            '<node package="com.example.timeapk" text="更多定制" bounds="[24,420][400,480]"/>'
+            '</node></hierarchy>'
+        )
+        visible = smoke_module.UiTree(
+            '<hierarchy><node package="com.example.timeapk" bounds="[0,200][1080,400]">'
+            '<node package="com.example.timeapk" text="Note" bounds="[24,200][120,240]"/>'
+            '<node package="com.example.timeapk" class="android.widget.EditText" bounds="[24,250][1050,360]"/>'
+            '</node></hierarchy>'
+        )
+        taps = []
+        smoke.tap = lambda node: taps.append(node)
+        smoke.run = lambda *args, **kwargs: None
+
+        smoke.tree = lambda: collapsed
+        smoke.reveal_note_if_collapsed()
+        self.assertEqual(1, len(taps))
+
+        taps.clear()
+        smoke.tree = lambda: visible
+        smoke.reveal_note_if_collapsed()
+        self.assertEqual(0, len(taps))
+
+    def test_workflow_pins_the_published_439_baseline(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/android-apk-qa.yml").read_text(encoding="utf-8")
-        evidence = (root / "docs/releases/v4.3.8-development.md").read_text(encoding="utf-8")
-        baseline_sha256 = "e5d57b6572fb13a8342e020902c05543ea199edcc272df784a91f0ac9d95ce8a"
-        baseline_size = 7_589_032
-        self.assertIn("verify_apk baseline 4.3.8 38", workflow)
-        self.assertIn("verify_apk candidate 4.3.9 39", workflow)
-        self.assertIn("releases/download/v4.3.8/glimmer-countdown-4-3-8.apk", workflow)
+        evidence = (root / "docs/releases/v4.3.9-development.md").read_text(encoding="utf-8")
+        baseline_sha256 = "d49ef9c6138e0e4c290e1bc170db85ec82d9eea106a7ca0146f8342a7094157e"
+        baseline_size = 7_605_672
+        self.assertIn("verify_apk baseline 4.3.9 39", workflow)
+        self.assertIn("verify_apk candidate 5.0.0 40", workflow)
+        self.assertIn("releases/download/v4.3.9/glimmer-countdown-4-3-9.apk", workflow)
         self.assertIn(baseline_sha256, workflow)
         self.assertIn(str(baseline_size), workflow)
         self.assertIn(baseline_sha256, evidence)
